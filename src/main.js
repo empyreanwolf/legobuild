@@ -40,7 +40,8 @@ async function fetchSet(num) {
   const res = await fetch(`/api/set?num=${encodeURIComponent(num)}`, { headers });
   const body = await res.json().catch(() => ({ message: 'The server sent something unexpected.' }));
   if (res.status === 401) {
-    const k = await askForKey();
+    try { localStorage.removeItem('btb:key'); } catch { /* ignore */ }
+    const k = await askForKey(body.error === 'bad_key' ? 'That key was rejected by Rebrickable. Paste it again (32 letters and numbers).' : '');
     if (k) return fetchSet(num);
     throw new Error('A Rebrickable key is needed to look up sets.');
   }
@@ -49,9 +50,10 @@ async function fetchSet(num) {
   return body;
 }
 
-function askForKey() {
+function askForKey(note) {
   return new Promise(resolve => {
     els.keyinput.value = '';
+    $('keynote').textContent = note || '';
     els.keydlg.showModal();
     els.keydlg.addEventListener('close', () => {
       const k = els.keydlg.returnValue === 'ok' ? els.keyinput.value.trim() : '';
@@ -171,7 +173,16 @@ function currentMode() { return new FormData(els.form).get('mode') || 'surprise'
 
 els.form.addEventListener('submit', e => {
   e.preventDefault();
-  const n = normalize(els.setnum.value);
+  const raw = els.setnum.value.trim();
+  // Someone pasted their Rebrickable key into the set box: save it as the key instead.
+  if (/^[0-9a-f]{32}(-1)?$/i.test(raw)) {
+    store.set('btb:key', raw.slice(0, 32));
+    els.setnum.value = '';
+    setStatus('Key saved in this browser. Now type a set number from your box, like 31058.');
+    els.setnum.focus();
+    return;
+  }
+  const n = normalize(raw);
   if (!n) return;
   els.setnum.value = n;
   run({ setNum: n, mode: currentMode() });

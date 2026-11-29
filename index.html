@@ -19,7 +19,7 @@
     <form id="form" class="controls" autocomplete="off">
       <label class="field">
         <span class="sr">Set number</span>
-        <input id="setnum" name="set" inputmode="text" placeholder="Set number, e.g. 31058" required />
+        <input id="setnum" name="set" inputmode="text" placeholder="Set number from the box, e.g. 31058" required />
       </label>
       <div class="seg" role="radiogroup" aria-label="What to build">
         <label><input type="radio" name="mode" value="robot" /><span>Robot</span></label>
@@ -82,6 +82,7 @@
     <form method="dialog" id="keyform">
       <h2>Add your Rebrickable key</h2>
       <p>The app needs a free Rebrickable API key to look up sets. The best place for it is Vercel (<code>REBRICKABLE_KEY</code>). Until then, you can paste it here and it's saved in this browser only.</p>
+ <p id="keynote" class="keynote"></p>
       <input id="keyinput" placeholder="Paste your key" required />
       <div class="dlg-actions">
         <button class="btn" value="cancel" formnovalidate>Cancel</button>

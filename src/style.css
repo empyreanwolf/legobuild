@@ -133,3 +133,5 @@ dialog input { width: 100%; padding: 10px 12px; border: 2px solid var(--line); b
 }
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
 [hidden] { display: none !important; }
+.keynote { color: var(--signal) !important; font-weight: 600; }
+.keynote:empty { display: none; }

@@ -8,6 +8,7 @@ const RB = 'https://rebrickable.com/api/v3/lego';
 async function rb(path, key) {
   const res = await fetch(`${RB}${path}`, { headers: { Authorization: `key ${key}`, Accept: 'application/json' } });
   if (res.status === 404) return { notFound: true };
+  if (res.status === 401 || res.status === 403) { const e = new Error('bad key'); e.badKey = true; throw e; }
   if (!res.ok) throw new Error(`Rebrickable ${res.status}`);
   return res.json();
 }
@@ -59,6 +60,10 @@ export default async function handler(req, res) {
       parts,
     });
   } catch (e) {
+    if (e.badKey) {
+      res.status(401).json({ error: 'bad_key', message: 'Rebrickable rejected the API key. Check the key and try again.' });
+      return;
+    }
     res.status(502).json({ error: 'upstream', message: `Couldn't reach Rebrickable (${e.message}). Try again in a minute.` });
   }
 }
