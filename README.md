@@ -1,0 +1,34 @@
+# Box to Bot
+
+Type a LEGO set number and get a random robot or monster built only from the bricks in that box, with 3D step-by-step instructions.
+
+- Parts lists come from the [Rebrickable API](https://rebrickable.com/api/).
+- Body plans: walker robot, tank-bot, four-legged beast, crawler, blob monster.
+- Every piece sits on studs or hangs under another piece, in step order. Slopes, tiles and Technic beams only go where nothing is built on top.
+- Links like `/?set=31058-1&mode=robot&seed=123` always rebuild the same model.
+
+## Deploy on Vercel
+
+1. Vercel → Add New → Project → import `empyreanwolf/legobuild` (framework: Vite, auto-detected).
+2. Settings → Environment Variables → add `REBRICKABLE_KEY` = your Rebrickable API key.
+3. Deploy. (If you add the key after the first deploy, redeploy once.)
+
+Without the env var, the app asks for a key and keeps it in that browser only.
+
+## Local dev
+
+```
+npm install
+echo REBRICKABLE_KEY=your_key > .env.local
+npm run dev
+```
+
+`npm test` runs the generator against saved Rebrickable responses (pass a folder path).
+
+## Files
+
+- `api/set.js` – serverless function: set number → compact parts list
+- `src/parts.js` – sorts parts into bricks, plates, tiles, slopes, beams and decorations
+- `src/generator.js` – body plans and the brick placer
+- `src/render.js` – three.js viewer and step animation
+- `src/main.js` – UI

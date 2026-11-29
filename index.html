@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Box to Bot: random robots and monsters from your LEGO box</title>
+  <meta name="description" content="Type a LEGO set number and get a random robot or monster built from the bricks inside, with 3D step-by-step instructions." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='10' width='26' height='18' rx='2' fill='%23F5C518' stroke='%2314202B' stroke-width='2'/%3E%3Crect x='7' y='5' width='7' height='5' rx='1' fill='%23F5C518' stroke='%2314202B' stroke-width='2'/%3E%3Crect x='18' y='5' width='7' height='5' rx='1' fill='%23F5C518' stroke='%2314202B' stroke-width='2'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/" aria-label="Box to Bot home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+      Box to Bot
+    </a>
+    <form id="form" class="controls" autocomplete="off">
+      <label class="field">
+        <span class="sr">Set number</span>
+        <input id="setnum" name="set" inputmode="text" placeholder="Set number, e.g. 31058" required />
+      </label>
+      <div class="seg" role="radiogroup" aria-label="What to build">
+        <label><input type="radio" name="mode" value="robot" /><span>Robot</span></label>
+        <label><input type="radio" name="mode" value="monster" /><span>Monster</span></label>
+        <label><input type="radio" name="mode" value="surprise" checked /><span>Surprise me</span></label>
+      </div>
+      <button class="btn primary" id="build" type="submit">Build</button>
+    </form>
+  </header>
+
+  <main class="stage">
+    <section class="view" aria-label="3D model">
+      <div id="canvas" class="canvas"></div>
+      <div id="empty" class="empty">
+        <p class="empty-big">Type the number on your box.</p>
+        <p>We look up every brick in that set and snap together a robot or monster you can build from them. Every build is different.</p>
+        <p class="hint">Try 31058, 10696 or 42115.</p>
+      </div>
+      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+      <div id="title" class="title" hidden>
+        <h1 id="name"></h1>
+        <p id="meta"></p>
+      </div>
+      <div class="view-tools" id="viewtools" hidden>
+        <button class="btn ghost" id="reframe" type="button" title="Reset the camera">Reset view</button>
+        <button class="btn ghost" id="final" type="button">See finished model</button>
+      </div>
+    </section>
+
+    <aside class="panel" id="panel" hidden>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="steps" id="tab-steps">Instructions</button>
+        <button role="tab" aria-selected="false" data-tab="parts" id="tab-parts">Parts list</button>
+      </div>
+
+      <div class="tabpane" id="pane-steps" role="tabpanel" aria-labelledby="tab-steps">
+        <div class="stepno"><span id="stepnum">1</span><small id="steptotal">of 1</small></div>
+        <p class="steplabel" id="steplabel"></p>
+        <div class="callout" id="callout" aria-label="Pieces for this step"></div>
+        <div class="stepnav">
+          <button class="btn" id="prev" type="button" aria-label="Previous step">Back</button>
+          <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Step" />
+          <button class="btn dark" id="next" type="button" aria-label="Next step">Next</button>
+        </div>
+      </div>
+
+      <div class="tabpane" id="pane-parts" role="tabpanel" aria-labelledby="tab-parts" hidden>
+        <p class="partsum" id="partsum"></p>
+        <ul class="partlist" id="partlist"></ul>
+      </div>
+
+      <div class="panel-foot">
+        <button class="btn primary wide" id="reroll" type="button">Build another one</button>
+        <button class="btn" id="share" type="button">Copy link</button>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="keydlg">
+    <form method="dialog" id="keyform">
+      <h2>Add your Rebrickable key</h2>
+      <p>The app needs a free Rebrickable API key to look up sets. The best place for it is Vercel (<code>REBRICKABLE_KEY</code>). Until then, you can paste it here and it's saved in this browser only.</p>
+      <input id="keyinput" placeholder="Paste your key" required />
+      <div class="dlg-actions">
+        <button class="btn" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn primary" value="ok">Save key</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const PH = 0.4;          // plate height in stud units
+const GAP = 0.03;        // tiny gap so bricks read as separate
+const STUD_R = 0.3, STUD_H = 0.18;
+
+const studGeo = new THREE.CylinderGeometry(STUD_R, STUD_R, STUD_H, 16);
+
+function studsOn(w, d, topY, rows) {
+  const gs = [];
+  for (let i = 0; i < w; i++) for (let k = 0; k < d; k++) {
+    if (rows && !rows(i, k)) continue;
+    const g = studGeo.clone();
+    g.translate(i - w / 2 + 0.5, topY + STUD_H / 2, k - d / 2 + 0.5);
+    gs.push(g);
+  }
+  return gs;
+}
+
+function slopeBody(w, d, H) {
+  const s = new THREE.Shape();
+  const low = Math.min(0.12, H * 0.3);
+  s.moveTo(0, 0); s.lineTo(d, 0); s.lineTo(d, H);
+  if (d >= 2) s.lineTo(d - 1, H);
+  s.lineTo(0, low); s.lineTo(0, 0);
+  const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false });
+  g.rotateY(-Math.PI / 2);
+  g.translate(w, 0, 0);
+  g.translate(-w / 2, -H / 2, -d / 2);
+  return g;
+}
+
+const cache = new Map();
+// Returns { body, full } geometries centred on the piece's footprint.
+function pieceGeometry(p) {
+  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye].join('|');
+  if (cache.has(key)) return cache.get(key);
+  const H = p.h * PH - GAP;
+  let body, extra = [];
+  const w = p.w - GAP * 2, d = p.d - GAP * 2;
+  if (p.shape === 'deco') {
+    body = decoGeometry(p);
+  } else if (p.shape === 'round') {
+    body = new THREE.CylinderGeometry(w / 2, w / 2, H, 28);
+    if (p.studs) extra = studsOn(p.w, p.d, H / 2);
+  } else if (p.shape === 'cone') {
+    body = new THREE.CylinderGeometry(0.2, w / 2, H, 24);
+    extra = [new THREE.CylinderGeometry(0.2, 0.2, STUD_H, 12).translate(0, H / 2 + STUD_H / 2, 0)];
+  } else if (p.shape === 'slope') {
+    const side = p.facing === 1 || p.facing === 3;
+    const lw = side ? p.d : p.w, ld = side ? p.w : p.d;
+    body = slopeBody(lw - GAP * 2, ld - GAP * 2, H);
+    if (ld >= 2) extra = studsOn(lw, ld, H / 2, (i, k) => k === ld - 1);
+    const rot = { 0: 0, 2: Math.PI, 1: -Math.PI / 2, 3: Math.PI / 2 }[p.facing || 0];
+    if (rot) { body.rotateY(rot); extra.forEach(g => g.rotateY(rot)); }
+  } else {
+    body = new THREE.BoxGeometry(w, H, d);
+    if (p.studs) extra = studsOn(p.w, p.d, H / 2);
+  }
+  body = body.toNonIndexed ? body.toNonIndexed() : body;
+  const parts = [body, ...extra.map(g => g.toNonIndexed())];
+  parts.forEach(g => { g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); });
+  const full = parts.length > 1 ? mergeGeometries(parts) : body;
+  const edges = new THREE.EdgesGeometry(body, 28);
+  const out = { full, edges };
+  cache.set(key, out);
+  return out;
+}
+
+function decoGeometry(p) {
+  const H = p.h * PH;
+  switch (p.eye ? 'eye' : p.deco) {
+    case 'wheel': { const g = new THREE.CylinderGeometry(0.95, 0.95, 0.8, 28); g.rotateZ(Math.PI / 2); g.translate(0, 0.95 - H / 2, 0); return g; }
+    case 'spike': { const g = new THREE.ConeGeometry(0.38, 1.05, 14); g.translate(0, 0.525 - H / 2, 0); return g; }
+    case 'antenna': {
+      const a = new THREE.CylinderGeometry(0.07, 0.07, 1.1, 8).translate(0, 0.55 - H / 2, 0).toNonIndexed();
+      const b = new THREE.SphereGeometry(0.16, 12, 8).translate(0, 1.15 - H / 2, 0).toNonIndexed();
+      [a, b].forEach(g => g.deleteAttribute('uv'));
+      return mergeGeometries([a, b]);
+    }
+    case 'fin': { const g = new THREE.BoxGeometry(0.16, 0.95, 0.9); g.translate(0, 0.475 - H / 2, 0); return g; }
+    case 'rotor': {
+      const a = new THREE.BoxGeometry(1.8, 0.08, 0.25).translate(0, 0.2 - H / 2, 0).toNonIndexed();
+      const b = new THREE.BoxGeometry(0.25, 0.08, 1.8).translate(0, 0.2 - H / 2, 0).toNonIndexed();
+      [a, b].forEach(g => g.deleteAttribute('uv'));
+      return mergeGeometries([a, b]);
+    }
+    case 'limb': { const g = new THREE.CapsuleGeometry(0.2, 0.7, 4, 10); g.translate(0, 0.55 - H / 2, 0); return g; }
+    case 'dish': { const g = new THREE.CylinderGeometry(0.75, 0.3, 0.2, 24); g.translate(0, 0.1 - H / 2, 0); return g; }
+    case 'eye': { const g = new THREE.SphereGeometry(0.42, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2); g.translate(0, -H / 2, 0); return g; }
+    default: { const g = new THREE.OctahedronGeometry(0.38); g.translate(0, 0.38 - H / 2, 0); return g; }
+  }
+}
+
+const matCache = new Map();
+function materials(color) {
+  const key = color.id + (color.trans ? 't' : '');
+  if (matCache.has(key)) return matCache.get(key);
+  const c = new THREE.Color('#' + color.rgb);
+  const mesh = new THREE.MeshStandardMaterial({
+    color: c, roughness: 0.32, metalness: 0.02,
+    transparent: !!color.trans, opacity: color.trans ? 0.62 : 1,
+  });
+  const hsl = {}; c.getHSL(hsl);
+  const edge = new THREE.LineBasicMaterial({ color: new THREE.Color().setHSL(hsl.h, hsl.s * 0.6, Math.max(0.04, hsl.l * 0.38)) });
+  const out = { mesh, edge };
+  matCache.set(key, out);
+  return out;
+}
+const highlightEdge = new THREE.LineBasicMaterial({ color: 0xffb000 });
+
+export class Viewer {
+  constructor(el) {
+    this.el = el;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    el.appendChild(this.renderer.domElement);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 500);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9fb3c8, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    sun.position.set(10, 22, -14);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
+    this.sun = sun;
+    this.scene.add(sun, sun.target);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.7);
+    fill.position.set(-12, 6, -4);
+    this.scene.add(fill);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.14 }));
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
+    this.model = new THREE.Group();
+    this.scene.add(this.model);
+    this.objs = [];
+    this.anims = [];
+    this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    new ResizeObserver(() => this.resize()).observe(el);
+    this.resize();
+    const loop = (t) => { this.tick(t); this.controls.update(); this.renderer.render(this.scene, this.camera); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+  resize() {
+    const { clientWidth: w, clientHeight: h } = this.el;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+  load(build) {
+    for (const o of this.objs) this.model.remove(o.group);
+    this.objs = [];
+    this.anims = [];
+    const stepOf = new Map();
+    build.steps.forEach((s, i) => s.pieces.forEach(pi => stepOf.set(pi, i)));
+    const box = new THREE.Box3();
+    build.pieces.forEach((p, i) => {
+      if (!stepOf.has(i)) return;
+      const geo = pieceGeometry(p);
+      const m = materials(p.color);
+      const group = new THREE.Group();
+      const mesh = new THREE.Mesh(geo.full, m.mesh);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      const lines = new THREE.LineSegments(geo.edges, m.edge);
+      group.add(mesh, lines);
+      let x = p.x + p.w / 2, z = p.z + p.d / 2;
+      if (p.side) x += p.side * 0.1;
+      group.position.set(x, p.y * PH + (p.h * PH) / 2, z);
+      group.userData.baseY = group.position.y;
+      this.model.add(group);
+      this.objs.push({ group, lines, edgeMat: m.edge, step: stepOf.get(i), piece: p });
+      box.expandByPoint(new THREE.Vector3(p.x, p.y * PH, p.z));
+      box.expandByPoint(new THREE.Vector3(p.x + p.w, (p.y + p.h) * PH, p.z + p.d));
+    });
+    // Centre on the ground
+    const c = box.getCenter(new THREE.Vector3());
+    this.model.position.set(-c.x, -box.min.y, -c.z);
+    const size = box.getSize(new THREE.Vector3());
+    this.radius = Math.max(size.x, size.y * 1.2, size.z, 4);
+    this.center = new THREE.Vector3(0, size.y / 2, 0);
+    this.frame();
+  }
+  frame() {
+    const r = this.radius * 2.3;
+    this.camera.position.set(r * 0.62, this.center.y + r * 0.55, -r * 0.85); // front is -z
+    this.controls.target.copy(this.center);
+    this.controls.update();
+  }
+  showStep(n, animate = true) {
+    const now = performance.now();
+    for (const o of this.objs) {
+      o.group.visible = o.step <= n;
+      const isNew = o.step === n;
+      o.lines.material = isNew ? highlightEdge : o.edgeMat;
+      o.group.position.y = o.group.userData.baseY;
+      if (isNew && animate && !this.reduceMotion) {
+        o.group.position.y += 1.6;
+        this.anims.push({ o, start: now, delay: (o.piece.x + o.piece.z) * 6 });
+      }
+    }
+  }
+  showAll() { this.showStep(Infinity, false); for (const o of this.objs) o.lines.material = o.edgeMat; }
+  tick(t) {
+    this.anims = this.anims.filter(a => {
+      const k = Math.min(1, Math.max(0, (t - a.start - Math.max(0, a.delay)) / 320));
+      const e = 1 - Math.pow(1 - k, 3);
+      a.o.group.position.y = a.o.group.userData.baseY + 1.6 * (1 - e);
+      return k < 1;
+    });
+  }
+  snapshot() { return this.renderer.domElement.toDataURL('image/png'); }
+}
