@@ -26,6 +26,16 @@
         <label><input type="radio" name="mode" value="monster" /><span>Monster</span></label>
         <label><input type="radio" name="mode" value="surprise" checked /><span>Surprise me</span></label>
       </div>
+      <label class="field size">
+        <span class="sr">Size</span>
+        <select id="size" name="size">
+          <option value="auto">Size: fit the box</option>
+          <option value="0">Size: small</option>
+          <option value="1">Size: medium</option>
+          <option value="2">Size: large</option>
+          <option value="3">Size: huge</option>
+        </select>
+      </label>
       <button class="btn primary" id="build" type="submit">Build</button>
     </form>
   </header>
@@ -39,6 +49,7 @@
         <p class="hint">Try 31058, 10696 or 42115.</p>
       </div>
       <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+      <div id="loading" class="loading" hidden></div>
       <div id="title" class="title" hidden>
         <h1 id="name"></h1>
         <p id="meta"></p>
@@ -46,6 +57,7 @@
       <div class="view-tools" id="viewtools" hidden>
         <button class="btn ghost" id="reframe" type="button" title="Reset the camera">Reset view</button>
         <button class="btn ghost" id="final" type="button">See finished model</button>
+        <button class="btn ghost" id="realtoggle" type="button" aria-pressed="true">Simple blocks</button>
       </div>
     </section>
 
@@ -73,10 +85,13 @@
 
       <div class="panel-foot">
         <button class="btn primary wide" id="reroll" type="button">Build another one</button>
+        <button class="btn" id="print" type="button">Print / PDF</button>
         <button class="btn" id="share" type="button">Copy link</button>
       </div>
     </aside>
   </main>
+
+  <div id="printout" class="printout" aria-hidden="true"></div>
 
   <dialog id="keydlg">
     <form method="dialog" id="keyform">

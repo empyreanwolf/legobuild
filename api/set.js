@@ -49,6 +49,7 @@ export default async function handler(req, res) {
           cat: r.part.part_cat_id,
           qty: r.quantity,
           img: r.part.part_img_url,
+          ld: (r.part.external_ids && r.part.external_ids.LDraw && r.part.external_ids.LDraw[0]) || null,
           color: { id: r.color.id, name: r.color.name, rgb: r.color.rgb, trans: r.color.is_trans },
         });
       }

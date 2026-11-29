@@ -4,7 +4,9 @@ Type a LEGO set number and get a random robot or monster built only from the bri
 
 - Parts lists come from the [Rebrickable API](https://rebrickable.com/api/).
 - Body plans: walker robot, tank-bot, four-legged beast, crawler, blob monster.
-- Every piece sits on studs or hangs under another piece, in step order. Slopes, tiles and Technic beams only go where nothing is built on top.
+- Models are mirror-symmetric. Every piece sits on studs (at least half of it supported) or hangs under another piece, in step order. Slopes, tiles and Technic beams only go where nothing is built on top.
+- Real LEGO 3D shapes load from the LDraw parts library (toggle "Simple blocks" to switch off).
+- Size picker (small to huge) and "Print / PDF" for a printable instruction book.
 - Links like `/?set=31058-1&mode=robot&seed=123` always rebuild the same model.
 
 ## Deploy on Vercel

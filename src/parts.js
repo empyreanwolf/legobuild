@@ -106,7 +106,7 @@ export function buildInventory(parts) {
   for (const p of parts) {
     const c = classify(p);
     if (!c) { unused.push(p); continue; }
-    const base = { num: p.num, name: p.name, img: p.img, color: p.color };
+    const base = { num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color };
     if (c.kind === 'piece') types.push({ ...base, ...c, key: `${p.num}|${p.color.id}`, count: p.qty, total: p.qty });
     else decos.push({ ...base, deco: c.deco, key: `${p.num}|${p.color.id}`, count: p.qty, total: p.qty });
   }

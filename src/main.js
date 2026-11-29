@@ -9,11 +9,13 @@ const els = {
   stepnum: $('stepnum'), steptotal: $('steptotal'), steplabel: $('steplabel'), callout: $('callout'),
   prev: $('prev'), next: $('next'), scrub: $('scrub'), partsum: $('partsum'), partlist: $('partlist'),
   reroll: $('reroll'), share: $('share'), reframe: $('reframe'), final: $('final'),
+  size: $('size'), realtoggle: $('realtoggle'), loading: $('loading'), print: $('print'), printout: $('printout'),
   keydlg: $('keydlg'), keyform: $('keyform'), keyinput: $('keyinput'),
 };
 
 let viewer = null;
-const state = { data: null, build: null, step: 0, mode: 'surprise', seed: 0, setNum: '' };
+const state = { data: null, build: null, step: 0, mode: 'surprise', seed: 0, setNum: '', size: 'auto', real: store0('btb:real') !== 'off' };
+function store0(k) { try { return localStorage.getItem(k); } catch { return null; } }
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -32,7 +34,7 @@ function setStatus(msg, err = false) {
 }
 
 async function fetchSet(num) {
-  const cached = store.get('btb:set:' + num);
+  const cached = store.get('btb2:set:' + num);
   if (cached) { try { return JSON.parse(cached); } catch { /* ignore */ } }
   const headers = {};
   const key = store.get('btb:key');
@@ -46,7 +48,7 @@ async function fetchSet(num) {
     throw new Error('A Rebrickable key is needed to look up sets.');
   }
   if (!res.ok) throw new Error(body.message || `Lookup failed (${res.status}).`);
-  store.set('btb:set:' + num, JSON.stringify(body));
+  store.set('btb2:set:' + num, JSON.stringify(body));
   return body;
 }
 
@@ -68,8 +70,8 @@ function ensureViewer() {
   return viewer;
 }
 
-async function run({ setNum, mode, seed }) {
-  state.mode = mode; state.setNum = setNum;
+async function run({ setNum, mode, seed, size }) {
+  state.mode = mode; state.setNum = setNum; state.size = size ?? els.size.value;
   state.seed = seed ?? Math.floor(Math.random() * 1e9);
   els.build.disabled = true;
   try {
@@ -79,7 +81,7 @@ async function run({ setNum, mode, seed }) {
     }
     setStatus('Snapping bricks together…');
     await new Promise(r => setTimeout(r, 20));
-    const build = generate(state.data.parts, { seed: state.seed, mode });
+    const build = generate(state.data.parts, { seed: state.seed, mode, size: state.size });
     if (!build.pieces.length) throw new Error("This set doesn't have enough regular bricks to build with. Try a different set.");
     state.build = build;
     setStatus('');
@@ -107,6 +109,18 @@ function show() {
   els.scrub.max = b.steps.length - 1;
   renderParts();
   goStep(0);
+  loadReal();
+}
+
+function loadReal() {
+  els.realtoggle.textContent = state.real ? 'Simple blocks' : 'Real LEGO shapes';
+  els.realtoggle.setAttribute('aria-pressed', String(state.real));
+  if (!state.real) { els.loading.hidden = true; return viewer.useRealParts(false); }
+  state.realReady = viewer.useRealParts(true, (d, n) => {
+    els.loading.hidden = d >= n;
+    els.loading.textContent = `Loading real LEGO shapes ${d}/${n}`;
+  });
+  return state.realReady;
 }
 
 function groupPieces(idxs) {
@@ -166,6 +180,7 @@ function updateUrl() {
   u.searchParams.set('set', state.setNum);
   u.searchParams.set('mode', state.mode);
   u.searchParams.set('seed', state.seed);
+  if (state.size !== 'auto') u.searchParams.set('size', state.size); else u.searchParams.delete('size');
   history.replaceState(null, '', u);
 }
 
@@ -188,6 +203,41 @@ els.form.addEventListener('submit', e => {
   run({ setNum: n, mode: currentMode() });
 });
 els.reroll.addEventListener('click', () => run({ setNum: state.setNum, mode: currentMode() }));
+els.realtoggle.addEventListener('click', () => {
+  state.real = !state.real;
+  store.set('btb:real', state.real ? 'on' : 'off');
+  loadReal();
+});
+els.print.addEventListener('click', printBook);
+
+async function printBook() {
+  const b = state.build, s = state.data.set;
+  els.print.disabled = true; els.print.textContent = 'Preparing…';
+  try {
+    if (state.real && state.realReady) await state.realReady;
+    const { shots, final } = viewer.stepImages(b.steps.length);
+    goStep(state.step, false);
+    const chips = idxs => groupPieces(idxs).map(({ p, n }) =>
+      `<div class="p-chip">${p.img ? `<img src="${p.img}" alt="">` : ''}<b>${n}x</b>${escapeHtml(p.color.name)}</div>`).join('');
+    const all = groupPieces(b.pieces.map((_, i) => i)).sort((a, c) => c.n - a.n);
+    els.printout.innerHTML = `
+      <section class="p-cover">
+        <h1>${escapeHtml(b.name)}</h1>
+        <p>${escapeHtml(b.planLabel)} made from ${escapeHtml(s.name)} (${escapeHtml(s.num)}). ${b.pieces.length} pieces, ${b.steps.length} steps.</p>
+        <img class="hero" src="${final}" alt="Finished model">
+        <div class="p-parts">${all.map(({ p, n }) => `<div class="p-chip">${p.img ? `<img src="${p.img}" alt="">` : ''}<b>${n}x</b>${escapeHtml(p.color.name)}</div>`).join('')}</div>
+      </section>
+      ${b.steps.map((st, i) => `
+        <section class="p-step">
+          <img class="shot" src="${shots[i]}" alt="Step ${i + 1}">
+          <div><div class="p-num">${i + 1}</div><div class="p-label">${escapeHtml(st.label)}</div><div class="p-call">${chips(st.pieces)}</div></div>
+        </section>`).join('')}`;
+    await Promise.all([...els.printout.querySelectorAll('img')].map(img => img.complete ? 0 : new Promise(r => { img.onload = img.onerror = r; })));
+    window.print();
+  } finally {
+    els.print.disabled = false; els.print.textContent = 'Print / PDF';
+  }
+}
 els.prev.addEventListener('click', () => goStep(state.step - 1));
 els.next.addEventListener('click', () => {
   if (state.step === state.build.steps.length - 1) { viewer.showAll(); return; }
@@ -219,5 +269,6 @@ if (q.get('set')) {
   const r = els.form.querySelector(`input[name=mode][value=${CSS.escape(mode)}]`);
   if (r) r.checked = true;
   els.setnum.value = q.get('set');
-  run({ setNum: normalize(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined });
+  if (q.get('size')) els.size.value = q.get('size');
+  run({ setNum: normalize(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined, size: q.get('size') || 'auto' });
 }

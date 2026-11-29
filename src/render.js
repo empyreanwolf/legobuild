@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ldrawId, loadRaw, fitPart } from './ldraw.js';
 
 const PH = 0.4;          // plate height in stud units
 const GAP = 0.03;        // tiny gap so bricks read as separate
@@ -177,7 +178,7 @@ export class Viewer {
       group.position.set(x, p.y * PH + (p.h * PH) / 2, z);
       group.userData.baseY = group.position.y;
       this.model.add(group);
-      this.objs.push({ group, lines, edgeMat: m.edge, step: stepOf.get(i), piece: p });
+      this.objs.push({ group, mesh, lines, edgeMat: m.edge, step: stepOf.get(i), piece: p, block: geo });
       box.expandByPoint(new THREE.Vector3(p.x, p.y * PH, p.z));
       box.expandByPoint(new THREE.Vector3(p.x + p.w, (p.y + p.h) * PH, p.z + p.d));
     });
@@ -188,6 +189,51 @@ export class Viewer {
     this.radius = Math.max(size.x, size.y * 1.2, size.z, 4);
     this.center = new THREE.Vector3(0, size.y / 2, 0);
     this.frame();
+  }
+  // Swap the simple blocks for real LEGO shapes as they load.
+  async useRealParts(on, onProgress) {
+    this.real = on;
+    const token = (this.loadToken = (this.loadToken || 0) + 1);
+    if (!on) {
+      for (const o of this.objs) { o.mesh.geometry = o.block.full; o.lines.geometry = o.block.edges; }
+      return;
+    }
+    const todo = this.objs.filter(o => !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
+    const ids = [...new Set(todo.map(o => ldrawId(o.piece)))];
+    let done = 0;
+    onProgress?.(0, ids.length);
+    const queue = [...ids];
+    const worker = async () => {
+      while (queue.length) {
+        const id = queue.shift();
+        const data = await loadRaw(id);
+        if (token !== this.loadToken) return;
+        if (data) for (const o of todo) {
+          if (ldrawId(o.piece) !== id) continue;
+          const g = fitPart(id, data, o.piece, PH);
+          if (g) { o.mesh.geometry = g.full; o.lines.geometry = g.edges; }
+        }
+        onProgress?.(++done, ids.length);
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+  }
+  renderNow() { this.controls.update(); this.renderer.render(this.scene, this.camera); }
+  // Render each step to an image (used for printing).
+  stepImages(n, w = 900, h = 680) {
+    const canvas = this.renderer.domElement;
+    const prev = { w: canvas.clientWidth, h: canvas.clientHeight, pos: this.camera.position.clone(), target: this.controls.target.clone() };
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.frame();
+    this.scene.background = new THREE.Color('#e8eff5');
+    const shots = [];
+    for (let i = 0; i < n; i++) { this.showStep(i, false); this.renderNow(); shots.push(canvas.toDataURL('image/jpeg', 0.85)); }
+    this.showAll(); this.renderNow(); const final = canvas.toDataURL('image/jpeg', 0.9);
+    this.scene.background = null;
+    this.camera.position.copy(prev.pos); this.controls.target.copy(prev.target);
+    this.resize();
+    return { shots, final };
   }
   frame() {
     const r = this.radius * 2.3;
