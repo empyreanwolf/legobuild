@@ -19,13 +19,13 @@ export function makeRng(seed) {
 export const KINDS = {
   robot: { label: 'Robot', plans: ['biped', 'biped', 'tank'] },
   mech: { label: 'Jointed mech', plans: ['posed'] },
-  monster: { label: 'Monster', plans: ['spider', 'blob', 'mbiped'] },
-  animal: { label: 'Animal', plans: ['beast', 'longneck'] },
+  monster: { label: 'Monster', plans: ['pmonster'], fallback: ['spider', 'blob', 'mbiped'] },
+  animal: { label: 'Animal', plans: ['panimal'], fallback: ['beast', 'longneck'] },
   car: { label: 'Car', plans: ['car'] },
   spaceship: { label: 'Spaceship', plans: ['ship'] },
-  house: { label: 'House', plans: ['house'] },
+  house: { label: 'House', plans: ['bhouse'], fallback: ['house'] },
   blaster: { label: 'Blaster', plans: ['blaster'] },
-  dinosaur: { label: 'Dinosaur', plans: ['dino'] },
+  dinosaur: { label: 'Dinosaur', plans: ['pdino'], fallback: ['dino'] },
   castle: { label: 'Castle tower', plans: ['castle'] },
   boat: { label: 'Boat', plans: ['boat'] },
   plane: { label: 'Plane', plans: ['plane'] },
@@ -46,7 +46,7 @@ const NAMES = {
   blaster: { pre: ['Mega', 'Laser', 'Photon', 'Proton', 'Turbo', 'Sonic'], core: ['Blaster', 'Zapper', 'Ray', 'Stunner', 'Pulse'], suf: [' 9000', ' X', ' Mk III', ''] },
 };
 
-const PLAN_LABEL = { posed: 'Posed mech', mech: 'Jointed mech', biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
+const PLAN_LABEL = { bhouse: 'House', pmonster: 'Monster', pdino: 'Dinosaur', panimal: 'Animal', posed: 'Posed mech', mech: 'Jointed mech', biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
 
 class Builder {
   constructor(inv, rand) {
@@ -658,39 +658,73 @@ function ship(b, S) {
 }
 
 function house(b, S) {
-  const P = b.pal;
-  const W = Z([4, 6, 8, 10, 12, 14, 16], S), D = Z([4, 6, 6, 8, 10, 12, 14], S), wallH = Z([6, 6, 9, 12, 15, 17, 19], S), M = W, cx = W / 2;
-  const floor = b.fill({ label: 'Lay the floor', x0: 0, x1: W, z0: 0, z1: D, y0: 0, y1: 1, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: D / 2 });
+  const P = b.pal, rnd = b.rand, pk = a => a[Math.floor(rnd() * a.length)];
+  const storeys = S >= 3 && rnd() < 0.45 ? 2 : 1;
+  const W = Z([4, 6, 8, 10, 12, 14, 16], S) + (rnd() < 0.4 ? 2 : 0), D = Z([4, 6, 6, 8, 10, 12, 14], S) + (rnd() < 0.3 ? 2 : 0);
+  const floorH = Z([6, 6, 9, 9, 12, 12, 15], S), wallH = floorH * storeys, M = W, cx = W / 2;
+  const roof = pk(S >= 2 ? ['gable', 'gable', 'hip', 'flat', 'tall'] : ['gable', 'flat']);
+  const winEvery = pk([2, 3, 4]), winTall = pk([3, 3, 6]), porch = S >= 2 && rnd() < 0.55, chimney = roof !== 'flat' && rnd() < 0.6;
+  const wallCols = rnd() < 0.5 ? [P.primary, P.secondary] : [P.secondary, P.primary];
+  const trim = pk([P.joint, P.accent, P.secondary].filter(Boolean));
+  const floor = b.fill({ label: 'Lay the floor', x0: porch ? -1 : 0, x1: porch ? W + 1 : W, z0: porch ? -3 : 0, z1: D, y0: 0, y1: 1, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: D / 2 });
   if (floor < 1) return false;
-  const doorX0 = W / 2 - 1, doorX1 = W / 2 + 1, wy0 = 4, wy1 = 7;
+  const door = W >= 8 && rnd() < 0.4 ? 3 : 2, doorX0 = Math.floor(W / 2 - door / 2), doorX1 = doorX0 + door;
+  const winRow = y => { const fy = (y - 1) % floorH; return fy >= 3 && fy < 3 + winTall; };
   const mask = (x, y, z) => {
     const edge = x === 0 || x === W - 1 || z === 0 || z === D - 1;
     if (!edge) return false;
-    if (z === 0 && x >= doorX0 && x < doorX1 && y < 7) return false;                       // door
-    if ((x === 0 || x === W - 1) && z >= D / 2 - 1 && z < D / 2 + 1 && y >= wy0 && y < wy1) return false; // side windows
-    if (z === D - 1 && (x === 1 || x === W - 2) && y >= wy0 && y < wy1 && W >= 8) return false;          // back windows
-    return true;
+    const corner = (x === 0 || x === W - 1) && (z === 0 || z === D - 1);
+    if (corner) return true;
+    if (z === 0 && x >= doorX0 && x < doorX1 && y < 8) return false;
+    if (y > floorH * storeys - 1) return true;
+    if (!winRow(y)) return true;
+    const lane = z === 0 || z === D - 1 ? Math.min(x, W - 1 - x) : Math.min(z, D - 1 - z);
+    if (z === 0 && x >= doorX0 - 1 && x < doorX1 + 1 && y - 1 < floorH) return true;
+    return lane % winEvery !== 0 || lane === 0;
   };
-  const wallTop = b.fill({ label: 'Build the walls', x0: 0, x1: W, z0: 0, z1: D, y0: 1, y1: 1 + wallH, mirror: M, mask, colors: [P.primary, P.secondary], cx, cz: D / 2 });
-  if (wallTop - 1 < 6) return false;
-  // Gable roof: slopes facing front and back, stepping in one stud per layer.
+  const wallTop = b.fill({ label: storeys > 1 ? 'Build the ground floor' : 'Build the walls', x0: 0, x1: W, z0: 0, z1: D, y0: 1, y1: 1 + floorH, mirror: M, mask, colors: wallCols, cx, cz: D / 2 });
+  if (wallTop - 1 < 5) return false;
+  let top = wallTop;
+  if (storeys > 1) {
+    top = b.fill({ label: 'Add the floor trim', x0: -1, x1: W + 1, z0: -1, z1: D + 1, y0: top, y1: top + 1, maxLayers: 1, overhang: true, mirror: M, colors: [trim, P.joint], cx, mask: (x, y, z) => x < 1 || x >= W - 1 || z < 1 || z >= D - 1 });
+    top = b.fill({ label: 'Build the upstairs', x0: 0, x1: W, z0: 0, z1: D, y0: top, y1: top + floorH - 1, mirror: M, mask: (x, y, z) => mask(x, y + 1, z === 0 ? 1 : z) || (z === 0 && !winRow(y + 1) ), colors: wallCols.slice().reverse(), cx, cz: D / 2 });
+  }
+  if (porch) {
+    b.fill({ label: 'Build the porch posts', x0: -1, x1: 0, z0: -3, z1: -2, y0: 1, y1: Math.min(top, 1 + floorH), mirror: M, colors: [trim, P.secondary], cx });
+    b.fill({ label: 'Add the porch roof', x0: -1, x1: W + 1, z0: -3, z1: 0, y0: 1 + floorH, y1: 2 + floorH, maxLayers: 1, overhang: true, anyTop: true, mirror: M, colors: [trim, P.joint], cx });
+  }
   const slopeCols = new Map();
   for (const t of b.types) if (t.shape === 'slope' && !t.color.trans) slopeCols.set(t.color.id, (slopeCols.get(t.color.id) || 0) + t.count);
   const byId = new Map(b.types.map(t => [t.color.id, t.color]));
-  const roofCol = [...slopeCols.entries()].sort((a, c) => c[1] - a[1]).map(([id]) => byId.get(id));
-  b.fill({ label: 'Lay the ceiling', x0: 0, x1: W, z0: 0, z1: D, y0: wallTop, y1: wallTop + 1, maxLayers: 1, overhang: true, mirror: M, colors: [P.secondary, P.joint], cx });
-  let y = wallTop + 1;
-  for (let i = 0; D + 2 - 2 * i >= 2 && i < 8; i++) {
-    const f = -1 + i, bz = D + 1 - i;
-    const roofC = { mirror: M, overhang: true, caps: true, maxLayers: 1, keepColors: true, colors: [...roofCol.slice(0, 2), P.secondary], cx };
-    const a = b.fill({ ...roofC, label: 'Build the roof', x0: -1, x1: W + 1, z0: f, z1: Math.min(f + 2, bz), y0: y, y1: y + 3, face: 0 });
+  const roofCol = [...slopeCols.entries()].sort((a, c) => c[1] - a[1]).map(([id]) => byId.get(id)).sort(() => rnd() - 0.5);
+  b.fill({ label: 'Lay the ceiling', x0: 0, x1: W, z0: 0, z1: D, y0: top, y1: top + 1, maxLayers: 1, overhang: true, mirror: M, colors: [trim, P.secondary], cx });
+  let y = top + 1;
+  if (roof === 'flat') {
+    const edge = (x, yy, z) => !(x === -1 || x === W || z === -1 || z === D) || ((x + z) % 2 && yy > y);
+    b.fill({ label: 'Build the roof wall', x0: -1, x1: W + 1, z0: -1, z1: D + 1, y0: y, y1: y + 3, overhang: true, anyTop: true, mirror: M, mask: (x, yy, z) => !(x === -1 || x === W || z === -1 || z === D), colors: [trim, ...wallCols], cx });
+    if (W >= 6 && D >= 6) b.fill({ label: 'Build the roof hut', x0: 1, x1: 3, z0: D - 4, z1: D - 1, y0: y, y1: y + 6, mirror: M, colors: wallCols, cx });
+    b.decorate(['dish', 'antenna', 'pipe', 'rotor'], { x0: 0, x1: W, z0: 0, z1: D }, 3, 'Add the roof gadgets');
+    return true;
+  }
+  const roofC = { mirror: M, overhang: true, caps: true, maxLayers: 1, keepColors: true, colors: [...roofCol.slice(0, 2), P.secondary], cx };
+  const lift = roof === 'tall' ? 2 : 1;
+  for (let i = 0; i < 10; i++) {
+    const st = Math.floor(i / lift), f = -1 + st, bz = D + 1 - st;
+    if (bz - f < 2) break;
+    const a = b.fill({ ...roofC, label: 'Build the roof', x0: roof === 'hip' ? -1 + st : -1, x1: roof === 'hip' ? W + 1 - st : W + 1, z0: f, z1: Math.min(f + 2, bz), y0: y, y1: y + 3, face: 0 });
     let c = y;
-    if (bz - 2 >= f + 2) c = b.fill({ ...roofC, label: 'Build the roof', x0: -1, x1: W + 1, z0: bz - 2, z1: bz, y0: y, y1: y + 3, face: 2 });
-    if (bz - 2 > f + 2) b.fill({ label: 'Build the roof', x0: -1, x1: W + 1, z0: f + 2, z1: bz - 2, y0: y, y1: y + 3, maxLayers: 1, overhang: true, mirror: M, colors: [P.secondary, ...roofCol.slice(0, 1)], cx });
+    if (bz - 2 >= f + 2) c = b.fill({ ...roofC, label: 'Build the roof', x0: roof === 'hip' ? -1 + st : -1, x1: roof === 'hip' ? W + 1 - st : W + 1, z0: bz - 2, z1: bz, y0: y, y1: y + 3, face: 2 });
+    if (roof === 'hip' && W + 2 - 2 * st >= 4) {
+      b.fill({ ...roofC, label: 'Build the roof', x0: -1 + st, x1: 1 + st, z0: f + 2, z1: bz - 2, y0: y, y1: y + 3, face: 3 });
+    } else if (roof !== 'hip' && i === 0) {
+      // gable ends stay as wall
+    }
+    if (bz - 2 > f + 2) b.fill({ label: 'Build the roof', x0: roof === 'hip' ? 1 + st : -1, x1: roof === 'hip' ? W - 1 - st : W + 1, z0: f + 2, z1: bz - 2, y0: y, y1: y + 3, maxLayers: 1, overhang: true, mirror: M, colors: [P.secondary, ...roofCol.slice(0, 1)], cx });
     if (a === y && c === y) break;
     y = Math.max(a, c);
   }
-  b.decorate(['antenna', 'dish', 'gem'], { x0: 0, x1: W, z0: 0, z1: D }, 1, 'Add the chimney');
+  if (chimney) b.fill({ label: 'Build the chimney', x0: W - 3, x1: W - 1, z0: Math.floor(D / 2), z1: Math.floor(D / 2) + 2, y0: top + 1, y1: y + 6, colors: [P.joint, trim], cz: D / 2 });
+  b.decorate(['antenna', 'dish', 'gem'], { x0: 0, x1: W, z0: 0, z1: D }, 1, 'Add the details');
   return true;
 }
 
@@ -857,7 +891,7 @@ function ik(H, A, l1, l2, pole) {
   return V.add(V.add(H, V.mul(dir, a)), V.mul(perp, h));
 }
 
-let ZSEED = 0;
+let ZSEED = 0, CSEED = 0;
 // Each build nudges the size of its parts up or down one step, so two builds at the same size differ in proportion.
 function Z(a, S) {
   if (S < 1 || !ZSEED) return a[S];
@@ -1067,7 +1101,466 @@ function posedMech(b, S) {
   return b.pieces.length >= 20;
 }
 
+// ---- Posed creatures: monsters, dinosaurs and animals built on a real skeleton ----
+// Bodies are ellipsoids of 2x2 bricks on a tilted grid; legs use IK; necks and tails follow curves.
+function creatureKit(b) {
+  const fits = (t, shape, L, W, h) => t.count > 0 && t.h === h && !t.tile && t.shape === shape && ((t.L === L && t.W === W) || (t.L === W && t.W === L));
+  const take = (shape, L, W, h, cols) => {
+    const c = b.types.filter(t => fits(t, shape, L, W, h));
+    for (const col of cols) if (col) { const f = c.find(t => t.color.id === col.id); if (f) return f; }
+    return c.sort((x, y) => y.count - x.count)[0] || null;
+  };
+  const deco = (kinds, cols = []) => {
+    const ds = b.decos.filter(t => t.count > 0 && kinds.includes(t.deco));
+    for (const col of cols) if (col) { const f = ds.find(t => t.color.id === col.id); if (f) return f; }
+    return ds.sort((x, y) => y.count - x.count)[0] || null;
+  };
+  const ball = col => ({ num: 'ball', ld: 'ball', name: 'Technic Ball Joint', img: '', color: col, key: 'ball|' + col.id, shape: 'ball', studs: false, h: 2, L: 1, W: 1, count: 9999 });
+  const put = (ids, t, pos, q, extra = {}) => {
+    if (!t || t.count < 1) return;
+    const L = t.L || 1, W = t.W || 1, h = t.h || 3, r = Math.max(L, W, h * 0.4) * 0.6;
+    ids.push(b.putWorld(t, t.shape || 'deco', { x: pos[0], y: pos[1], z: pos[2] }, { x: r, y: r, z: r }, { quat: q, w: L, d: W, h, deco: t.deco || null, studs: !!t.studs, L, W, ...extra }));
+  };
+  const run = (label, fn) => { b.step(label); const ids = []; fn(ids); if (ids.length) b.addToStep(ids); };
+  const frameOf = (yaw, pitch, roll = 0) => {
+    let ux = [1, 0, 0], uy = [0, 1, 0], uz = [0, 0, 1];
+    const rz = v => [v[0] * Math.cos(roll) - v[1] * Math.sin(roll), v[0] * Math.sin(roll) + v[1] * Math.cos(roll), v[2]];
+    [ux, uy, uz] = [ux, uy, uz].map(v => rotY(rotX(rz(v), pitch), yaw));
+    return { ux, uy, uz, fwd: V.mul(uz, -1) };
+  };
+  const loc = (F, c, x, y, z) => V.add(c, V.add(V.add(V.mul(F.ux, x), V.mul(F.uy, y)), V.mul(F.uz, z)));
+  // Ellipsoid of 2x2 bricks. R = half-size in studs; cols = { main, belly, stripe }.
+  const blob = (ids, c, R, F, cols, opt = {}) => {
+    const nx = Math.ceil(R[0] / 2), ny = Math.ceil(R[1] / 1.2), nz = Math.ceil(R[2] / 2);
+    const inside = (i, j, k) => (i * 2 / R[0]) ** 2 + (j * 1.2 / R[1]) ** 2 + (k * 2 / R[2]) ** 2 <= 1.05;
+    const q = frameQuat(F.uy, F.uz);
+    for (let j = -ny; j <= ny; j++) for (let i = -nx; i <= nx; i++) for (let k = -nz; k <= nz; k++) {
+      if (!inside(i, j, k)) continue;
+      const p = loc(F, c, i * 2, j * 1.2, k * 2);
+      const belly = cols.belly && j < 0 && j <= -ny * 0.4;
+      const col = belly ? cols.belly : cols.stripe && ((j + k) & 1) ? cols.stripe : cols.main;
+      if (opt.round !== false && !inside(i, j + 1, k) && j >= 0 && (i || k)) {
+        const o = Math.abs(i) >= Math.abs(k) ? V.mul(F.ux, Math.sign(i)) : V.mul(F.uz, Math.sign(k));
+        const t = take('slope', 2, 2, 3, [col]);
+        if (t) { put(ids, t, p, frameQuat(F.uy, V.mul(o, -1))); continue; }
+      }
+      put(ids, take('box', 2, 2, 3, [col]), p, q);
+    }
+  };
+  // Thick (2x2) or thin (1x1) round bricks stacked along a straight bone.
+  const bone = (ids, a, c, cols, thin, side = [0, 0, 1]) => {
+    const len = V.len(V.sub(c, a));
+    if (len < 0.4) return;
+    const dir = V.norm(V.sub(c, a)), q = frameQuat(dir, side), n = Math.max(1, Math.round(len / 1.2));
+    for (let i = 0; i < n; i++) {
+      const col = cols[i % cols.length];
+      const t = thin ? take('round', 1, 1, 3, [col]) : take('round', 2, 2, 3, [col]) || take('box', 2, 2, 3, [col]);
+      put(ids, t, V.add(a, V.mul(dir, (i + 0.5) * len / n)), q);
+    }
+  };
+  const bez = (p0, p1, p2, t) => V.add(V.add(V.mul(p0, (1 - t) ** 2), V.mul(p1, 2 * t * (1 - t))), V.mul(p2, t * t));
+  // Neck or tail: a curve whose first part is 2x2 rounds and the rest 1x1 rounds.
+  const chain = (ids, p0, p1, p2, cols, thick = 0.5) => {
+    let len = 0, prev = p0;
+    for (let i = 1; i <= 24; i++) { const p = bez(p0, p1, p2, i / 24); len += V.len(V.sub(p, prev)); prev = p; }
+    const n = Math.max(1, Math.round(len / 1.15));
+    for (let i = 0; i < n; i++) {
+      const a = bez(p0, p1, p2, i / n), c = bez(p0, p1, p2, (i + 1) / n), dir = V.norm(V.sub(c, a));
+      const col = cols[i % cols.length];
+      const t = i < n * thick ? take('round', 2, 2, 3, [col]) || take('box', 2, 2, 3, [col]) : take('round', 1, 1, 3, [col]);
+      put(ids, t, V.lerp(a, c, 0.5), frameQuat(dir, [0, 1, 0.01]));
+    }
+    return V.norm(V.sub(p2, bez(p0, p1, p2, 0.92)));
+  };
+  const takeX = (shape, L, W, h, col) => col && b.types.find(t => fits(t, shape, L, W, h) && t.color.id === col.id) || null;
+  return { take, takeX, deco, ball, put, run, frameOf, loc, blob, bone, chain, bez };
+}
+
+// spec: a body plan. All lengths are in studs at size Large; the caller scales them.
+function creature(b, S, spec) {
+  const K = creatureKit(b), { take, deco, ball, put, run, frameOf, loc, blob, bone, chain } = K;
+  const rnd = b.rand, R = (a, c) => a + (c - a) * rnd(), sg = () => (rnd() < 0.5 ? -1 : 1);
+  const P = b.pal, pool = [P.primary, P.secondary, P.accent, P.joint].filter(Boolean);
+  const pk = arr => arr[Math.floor(rnd() * arr.length)];
+  const main = spec.main || pk(pool.slice(0, 3)), others = pool.filter(c => c.id !== main.id);
+  const belly = rnd() < 0.7 ? pk(others) : null, stripe = rnd() < 0.35 ? pk(others) : null;
+  const limbCol = rnd() < 0.6 ? main : pk(others), dark = P.joint || pk(others), hornCol = pk([...others, main]);
+  const cols = { main, belly, stripe };
+  const sc = [0.6, 0.72, 0.86, 1, 1.2, 1.4, 1.6][S];
+  const s = v => v * sc;
+  const I = [0, 0, 0, 1];
+  const ears = (ids, c, F, kind) => {
+    for (const side of [-1, 1]) {
+      const p = loc(F, c, side * 1.2, 1.4, 0.4);
+      if (kind === 'pointy') put(ids, take('slope', 2, 1, 3, [main]) || take('slope', 2, 2, 3, [main]), p, frameQuat(V.add(F.uy, V.mul(F.ux, side * 0.3)), F.fwd));
+      else if (kind === 'long') bone(ids, p, V.add(p, V.mul(V.norm(V.add(F.uy, V.add(V.mul(F.ux, side * 0.35), V.mul(F.uz, 0.3)))), s(3.2))), [main, belly || main], false);
+      else if (kind === 'flap') { const t = take('box', 4, 3, 1, [main]) || take('box', 4, 2, 1, [main]); put(ids, t, loc(F, c, side * 2.6, 0.3, 0.6), frameQuat(V.mul(F.ux, side), F.uz), { w: t?.L || 4, d: t?.W || 2 }); }
+      else put(ids, take('round', 1, 1, 3, [main]), p, frameQuat(F.uy, F.uz));
+    }
+  };
+  // The head: skull blob, snout, jaw with teeth, eyes, horns/crest/frill.
+  const head = (ids, c, H, F) => {
+    blob(ids, c, H.R, F, { main: H.col || main, belly: H.col ? null : belly }, { round: H.round !== false });
+    let tip = loc(F, c, 0, 0, -H.R[2]);
+    if (H.snout) {
+      const sn = loc(F, c, 0, -H.R[1] * 0.25, -H.R[2] - H.snout / 2 + 0.6);
+      blob(ids, sn, [Math.max(1.6, H.R[0] * 0.65), Math.max(1.2, H.R[1] * 0.55), H.snout / 2 + 0.4], F, { main: H.col || main });
+      tip = loc(F, sn, 0, 0, -H.snout / 2 - 0.6);
+    }
+    if (H.jaw) {
+      const jf = frameOf(0, 0); const ja = H.jaw;
+      const hinge = loc(F, c, 0, -H.R[1] - 0.3, -H.R[2] * 0.3);
+      const down = V.norm(V.add(F.fwd, V.mul(F.uy, -Math.tan(ja))));
+      const jl = (H.snout || 2) + H.R[2] * 0.6;
+      const jt = take('box', Math.min(6, Math.max(2, Math.round(jl))), 2, 1, [belly || main]) || take('box', 4, 2, 1, [main]) || take('box', 2, 2, 1, [main]);
+      if (jt) put(ids, jt, V.add(hinge, V.mul(down, (jt.L) / 2)), frameQuat(V.cross(down, F.ux), V.mul(down, -1)), { w: jt.W, d: jt.L });
+      const tooth = deco(['spike'], [{ id: 15 }]) || take('round', 1, 1, 1, [{ id: 15 }]);
+      if (H.teeth && tooth) for (let i = 0; i < Math.min(6, Math.round(jl)); i++) for (const side of [-1, 1]) {
+        const along = 0.6 + i * 1.0;
+        put(ids, tooth, V.add(V.add(hinge, V.mul(down, along)), V.add(V.mul(F.ux, side * 0.7), V.mul(F.uy, 0.25))), frameQuat(F.uy, F.uz));
+        put(ids, tooth, V.add(loc(F, c, side * 0.7, -H.R[1] - 0.1, -H.R[2] * 0.3), V.mul(F.fwd, along)), frameQuat(V.mul(F.uy, -1), F.uz));
+      }
+    }
+    const eyeT = deco(['eye']) || b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.h === 1 && t.color.trans) || take('round', 1, 1, 1, [{ id: 0 }]);
+    const nE = H.eyes || 2;
+    for (let i = 0; i < nE; i++) {
+      const sx = nE === 1 ? 0 : (i / (nE - 1) - 0.5) * 2 * (H.R[0] * 0.7), sy = H.R[1] * (0.25 + (nE > 2 ? (i % 2) * 0.35 : 0));
+      const p = loc(F, c, sx, sy, -H.R[2] - 0.15);
+      put(ids, eyeT, p, frameQuat(F.fwd, F.uy));
+      if (nE === 1) put(ids, take('round', 2, 2, 1, [{ id: 15 }]) || eyeT, V.add(p, V.mul(F.uz, 0.2)), frameQuat(F.fwd, F.uy));
+    }
+    const horn = deco(['spike'], [hornCol, { id: 15 }]);
+    if (H.horns && horn) for (const side of H.horns === 1 ? [0] : [-1, 1]) {
+      const p = loc(F, c, side * H.R[0] * 0.6, H.R[1] + 0.2, -H.R[2] * 0.2);
+      const d = V.norm(V.add(V.add(F.uy, V.mul(F.ux, side * H.spread)), V.mul(F.fwd, H.hornFwd || 0.2)));
+      put(ids, horn, p, frameQuat(d, F.uz));
+    }
+    if (H.noseHorn && horn) put(ids, horn, V.add(tip, V.mul(F.uy, H.R[1] * 0.6)), frameQuat(V.norm(V.add(F.uy, F.fwd)), F.uz));
+    if (H.ears) ears(ids, c, F, H.ears);
+    if (H.crest) { const t = deco(['fin']) || take('slope', 2, 1, 3, [hornCol]); for (let i = 0; i < 3; i++) put(ids, t, loc(F, c, 0, H.R[1] + 0.5, -0.5 + i * 1.1), frameQuat(V.norm(V.add(F.uy, V.mul(F.uz, 0.6))), F.uz)); }
+    if (H.frill) {
+      const t = take('box', 2, 2, 1, [hornCol]) || take('box', 2, 2, 1, [main]);
+      for (let i = -3; i <= 3; i++) { const a = i * 0.42; put(ids, t, loc(F, c, Math.sin(a) * (H.R[0] + 1.6), Math.cos(a) * (H.R[1] + 1.4), H.R[2] * 0.6), frameQuat(F.uz, V.norm(V.add(V.mul(F.ux, Math.sin(a)), V.mul(F.uy, Math.cos(a)))))); }
+    }
+    if (H.trunk) { const a = tip, c2 = V.add(a, V.add(V.mul(F.fwd, 1.5), V.mul(F.uy, -s(3)))), e = V.add(a, V.add(V.mul(F.fwd, R(1, 3)), V.mul(F.uy, -s(5)))); chain(ids, a, c2, e, [main], 0.4); }
+    if (H.tusks && horn) for (const side of [-1, 1]) put(ids, horn, loc(F, c, side * 1.0, -H.R[1], -H.R[2] - 0.5), frameQuat(V.norm(V.add(F.fwd, V.mul(F.uy, -0.3))), F.uy));
+    if (H.beak) { const t = take('slope', 2, 2, 3, [hornCol]) || take('slope', 2, 1, 3, [hornCol]); put(ids, t, V.add(tip, V.mul(F.fwd, 0.6)), frameQuat(F.uy, F.uz)); }
+  };
+
+  // --- Layout ---
+  const BR = spec.body.R.map(s);
+  const legN = spec.legs || 0, legLen = s(spec.legLen || 0);
+  const hipH = legN ? legLen + (spec.hipLift || 0) : BR[1] + (spec.sit || 0);
+  const bodyC = [0, hipH + BR[1] * (spec.bodyUp ?? 0.5), 0];
+  const BF = frameOf(R(-0.12, 0.12), spec.body.pitch || 0);
+  const legs = [];
+  if (legN) {
+    const rows = legN / 2;
+    for (let r = 0; r < rows; r++) for (const side of [-1, 1]) {
+      const zf = rows === 1 ? (spec.legZ ?? 0.1) : -0.65 + (1.3 * r) / (rows - 1);
+      const hip = loc(BF, bodyC, side * BR[0] * (spec.hipX ?? 0.6), -BR[1] * 0.45, zf * BR[2]);
+      const stride = (r + (side > 0 ? 1 : 0)) % 2 ? 1 : -1;
+      const out = s(spec.splay || 0.3) * side;
+      const foot = [hip[0] + out, 0.2, hip[2] + stride * s(spec.stride ?? R(0.6, 1.4))];
+      const front = rows > 1 && r === 0;
+      const pole = spec.spidery ? [side, 1.6, 0] : rows === 1 ? [0, 0.2, -1] : front ? [0, 0, 1] : [0, 0, -1];
+      legs.push({ hip, foot, pole, side, len: (spec.legLen2 && r === rows - 1 ? s(spec.legLen2) : legLen) });
+    }
+  }
+  run('Build the feet', ids => {
+    for (const L of legs) {
+      const t = take('box', spec.foot?.[0] || 3, spec.foot?.[1] || 2, 1, [dark, limbCol]) || take('box', 2, 2, 1, [dark]);
+      put(ids, t, L.foot, frameQuat([0, 1, 0], [0, 0, 1]), { w: t?.W || 2, d: t?.L || 3 });
+      const claw = spec.claws && deco(['spike'], [{ id: 15 }]);
+      if (claw) for (const o of [-0.6, 0.6]) put(ids, claw, V.add(L.foot, [o, 0.2, -1.6]), frameQuat([0, 0.3, -1], [0, 1, 0]));
+    }
+  });
+  run('Build the legs', ids => {
+    for (const L of legs) {
+      const ankle = V.add(L.foot, [0, 0.5, 0]);
+      const d = V.len(V.sub(L.hip, ankle)), l = Math.max(d * 0.55, L.len * 0.5);
+      const knee = ik(L.hip, ankle, l, l, L.pole);
+      bone(ids, ankle, knee, [limbCol, belly || limbCol], spec.thin);
+      put(ids, ball(limbCol), knee, I);
+      bone(ids, knee, L.hip, [limbCol, main], spec.thin);
+      put(ids, ball(main), L.hip, I);
+    }
+  });
+  run('Build the body', ids => {
+    blob(ids, bodyC, BR, BF, cols);
+    if (spec.body2) { const R2 = spec.body2.R.map(s); blob(ids, loc(BF, bodyC, 0, s(spec.body2.dy || 0), BR[2] + R2[2] * 0.8), R2, frameOf(0, spec.body2.pitch || 0), { main: stripe || main, stripe: main, belly }); }
+  });
+  // Back details along the spine.
+  if (spec.back) run(spec.back === 'shell' ? 'Build the shell' : 'Add the back ' + (spec.back === 'plates' ? 'plates' : spec.back === 'sail' ? 'sail' : 'spikes'), ids => {
+    const n = Math.max(3, Math.round(BR[2] * 1.1));
+    for (let i = 0; i < n; i++) {
+      const z = -BR[2] * 0.8 + (1.6 * BR[2] * i) / (n - 1), h = Math.sqrt(Math.max(0.05, 1 - (z / BR[2]) ** 2));
+      const base = loc(BF, bodyC, 0, BR[1] * h + 0.4, z);
+      if (spec.back === 'plates') { const t = take('slope', 2, 2, 3, [hornCol]) || take('box', 2, 2, 1, [hornCol]); for (const sd of [-1, 1]) put(ids, t, V.add(base, V.mul(BF.ux, sd * 0.6)), frameQuat(V.norm(V.add(BF.uy, V.mul(BF.ux, sd * 0.5))), BF.uz)); }
+      else if (spec.back === 'sail') { const hh = 1 + 3 * h; for (let k = 0; k < hh; k++) put(ids, take('box', 1, 2, 3, [hornCol]) || take('box', 2, 2, 3, [hornCol]), V.add(base, V.mul(BF.uy, k * 1.2)), frameQuat(BF.uy, BF.ux), { w: 1, d: 2 }); }
+      else if (spec.back === 'shell') { for (const sd of [-1, 0, 1]) put(ids, take('slope', 2, 2, 3, [hornCol]), V.add(base, V.mul(BF.ux, sd * 2)), frameQuat(BF.uy, V.mul(sd ? V.mul(BF.ux, sd) : BF.uz, -1))); }
+      else { const t = deco(['spike'], [hornCol]) || take('slope', 2, 1, 3, [hornCol]); put(ids, t, base, frameQuat(V.norm(V.add(BF.uy, V.mul(BF.uz, 0.4))), BF.uz)); }
+    }
+  });
+  // Neck(s) and head(s).
+  const heads = spec.heads || 1, Hs = spec.head;
+  run(heads > 1 ? 'Build the necks and heads' : spec.neck ? 'Build the neck and head' : 'Build the head', ids => {
+    for (let h = 0; h < heads; h++) {
+      const off = heads === 1 ? 0 : (h / (heads - 1) - 0.5) * 2;
+      const yaw = R(-0.45, 0.45) + off * 0.5, pitch = R(-0.25, 0.25);
+      let at = loc(BF, bodyC, off * BR[0] * 0.5, BR[1] * (spec.neckUp ?? 0.35), -BR[2] * 0.85);
+      let fwd = BF.fwd;
+      if (spec.neck) {
+        const nl = s(spec.neck.len), rise = spec.neck.rise + R(-0.2, 0.2);
+        const dir = V.norm(rotY([0, Math.sin(rise), -Math.cos(rise)], yaw * 0.6));
+        const end = V.add(at, V.mul(dir, nl));
+        const mid = V.add(V.lerp(at, end, 0.5), [0, spec.neck.bend ? s(spec.neck.bend) : 0, 0]);
+        fwd = chain(ids, at, mid, end, [main, belly || main], spec.neck.thick ?? 0.6);
+        at = end;
+      }
+      const HR = Hs.R.map(s);
+      const hF = frameOf(yaw, pitch + (spec.neck ? -0.2 : 0), R(-0.15, 0.15));
+      const c = V.add(at, V.add(V.mul(hF.fwd, HR[2] * 0.6), V.mul(hF.uy, HR[1] * 0.2)));
+      head(ids, c, { ...Hs, R: HR, snout: Hs.snout ? s(Hs.snout) : 0, jaw: Hs.jaw ? R(Hs.jaw * 0.5, Hs.jaw) : 0, spread: R(0.3, 0.9) }, hF);
+    }
+  });
+  if (spec.tail) run('Build the tail', ids => {
+    const T = spec.tail, tl = s(T.len) * R(0.8, 1.2);
+    const a = loc(BF, bodyC, 0, BR[1] * (T.up ?? 0.1), BR[2] * 0.85);
+    const side = sg() * R(0, T.curl || 0.3) * tl;
+    const end = V.add(a, [side, tl * Math.sin(T.rise ?? 0), tl * Math.cos(T.rise ?? 0)]);
+    const mid = V.add(V.lerp(a, end, 0.5), [side * -0.4, s(T.arc ?? -0.5), 0]);
+    const d = chain(ids, a, mid, end, [main, stripe || main], T.thick ?? 0.5);
+    const tip = T.tip;
+    if (tip === 'spikes') { const t = deco(['spike'], [hornCol]); if (t) for (const sd of [-1, 1]) for (const k of [0, 1]) put(ids, t, V.add(end, V.mul(d, -k * 1.2)), frameQuat(V.norm(V.add([sd, 0.4, 0], V.mul(d, 0.3))), [0, 1, 0])); }
+    else if (tip === 'club') blob(ids, V.add(end, V.mul(d, 1)), [2, 1.2, 2], frameOf(0, 0), { main: hornCol });
+    else if (tip === 'stinger') { const t = deco(['spike'], [hornCol]); if (t) put(ids, t, V.add(end, V.mul(d, 0.6)), frameQuat(d, [0, 1, 0])); }
+    else if (tip === 'fan') { const t = take('slope', 2, 2, 3, [hornCol]); for (const sd of [-1, 0, 1]) put(ids, t, V.add(end, [sd * 1.2, 0, 0.6]), frameQuat(V.norm(V.add(d, [sd * 0.5, 0, 0])), [0, 1, 0])); }
+  });
+  // Arms (bipeds, brutes, crabs).
+  if (spec.arms) run(spec.arms.claw ? 'Build the claws' : 'Build the arms', ids => {
+    const A = spec.arms;
+    for (const side of [-1, 1]) {
+      const sh = loc(BF, bodyC, side * BR[0] * 0.85, BR[1] * (A.up ?? 0.1), -BR[2] * (A.fwd ?? 0.5));
+      const reach = s(A.len);
+      const hand = A.ground ? [sh[0] + side * s(1.2), 0.6, sh[2] - s(R(0.5, 2))] : V.add(sh, V.mul(V.norm([side * R(0.2, 0.6), R(-0.8, 0.4), -R(0.6, 1)]), reach));
+      const el = ik(sh, hand, reach * 0.55, reach * 0.55, [side, 0.3, 0.6]);
+      put(ids, ball(main), sh, I);
+      bone(ids, sh, el, [main, limbCol], A.thin);
+      put(ids, ball(limbCol), el, I);
+      bone(ids, el, hand, [limbCol, main], A.thin);
+      if (A.claw) {
+        const d = V.norm(V.sub(hand, el)), t = take('slope', 2, 2, 3, [hornCol]) || take('box', 2, 2, 3, [hornCol]);
+        put(ids, t, V.add(hand, V.add(V.mul(d, 1.0), [0, 0.6, 0])), frameQuat([0, 1, 0], V.mul(d, -1)));
+        put(ids, t, V.add(hand, V.add(V.mul(d, 1.0), [0, -0.6, 0])), frameQuat([0, -1, 0], V.mul(d, -1)));
+      } else {
+        const c = deco(['spike'], [{ id: 15 }]);
+        if (c && A.claws) for (const o of [-0.6, 0, 0.6]) put(ids, c, V.add(hand, [o, 0, 0]), frameQuat(V.norm(V.sub(hand, el)), [0, 1, 0]));
+      }
+    }
+  });
+  if (spec.tentacles) run('Add the tentacles', ids => {
+    for (let i = 0; i < spec.tentacles; i++) {
+      const a0 = (i / spec.tentacles) * Math.PI * 2 + R(-0.2, 0.2);
+      const a = loc(BF, bodyC, Math.cos(a0) * BR[0] * 0.8, -BR[1] * 0.5, Math.sin(a0) * BR[2] * 0.8);
+      const out = [Math.cos(a0), 0, Math.sin(a0)];
+      const end = V.add(a, V.add(V.mul(out, s(R(4, 7))), [0, R(-1, 3), 0]));
+      chain(ids, a, V.add(V.lerp(a, end, 0.5), [0, s(-1.5), 0]), [end[0], Math.max(0.6, end[1]), end[2]], [stripe || main, main], 0.3);
+    }
+  });
+  if (spec.wings) run('Add the wings', ids => {
+    const t = take('box', 4, 2, 1, [hornCol]) || take('box', 2, 2, 1, [hornCol]), flap = R(0.1, 0.7);
+    for (const side of [-1, 1]) for (let i = 0; i < spec.wings; i++) for (let k = 0; k < 3; k++) {
+      const p = loc(BF, bodyC, side * (BR[0] + 1 + i * 2.4), BR[1] * 0.6 + i * 2.4 * Math.sin(flap), -BR[2] * 0.4 + k * 2);
+      put(ids, t, p, frameQuat(V.norm([-side * Math.sin(flap), Math.cos(flap), 0]), [0, 0, 1]), { w: 2, d: 2 });
+    }
+  });
+  return b.pieces.length >= 12;
+}
+
+const CREATURES = {
+  // Dinosaurs
+  rex: r => ({ legs: 2, legLen: 5, foot: [3, 2], claws: true, body: { R: [3, 2.6, 4.5], pitch: -0.15 }, legZ: 0.15, neck: { len: 2.5, rise: 0.6, thick: 1 }, neckUp: 0.5, head: { R: [2.4, 2, 2.4], snout: 2.5, jaw: 0.5, teeth: true }, tail: { len: 9, rise: 0.15, arc: 0.5, thick: 0.55 }, arms: { len: 2, thin: true, claws: true, up: -0.2 }, back: r() < 0.3 ? 'spikes' : null }),
+  raptor: r => ({ legs: 2, legLen: 4.5, thin: true, foot: [2, 2], claws: true, body: { R: [2, 1.8, 3.4], pitch: -0.25 }, legZ: 0.1, neck: { len: 3.5, rise: 0.9, bend: -0.8, thick: 0.3 }, head: { R: [1.5, 1.3, 1.8], snout: 2.5, jaw: 0.4, teeth: true, crest: r() < 0.6 }, tail: { len: 10, rise: 0.25, curl: 0.15, arc: 0.6, thick: 0.25 }, arms: { len: 3, thin: true, claws: true } }),
+  sauropod: r => ({ legs: 4, legLen: 5, foot: [2, 2], body: { R: [3.4, 2.8, 5] }, neck: { len: 11, rise: 1.0, bend: 1.5, thick: 0.45 }, neckUp: 0.4, head: { R: [1.3, 1.2, 1.5], snout: 1 }, tail: { len: 12, rise: -0.1, curl: 0.4, arc: 0.3, thick: 0.4 } }),
+  trike: r => ({ legs: 4, legLen: 3.2, foot: [2, 2], body: { R: [3.4, 2.4, 4.6] }, head: { R: [2.2, 1.8, 2], snout: 1.8, beak: true, horns: 2, hornFwd: 1.4, noseHorn: true, frill: true }, neckUp: 0.1, tail: { len: 5, rise: -0.2, thick: 0.6 } }),
+  stego: r => ({ legs: 4, legLen: 3, legLen2: 4.5, foot: [2, 2], body: { R: [3, 3, 4.8], pitch: 0.12 }, back: 'plates', head: { R: [1.3, 1.2, 1.6], snout: 1.5 }, neckUp: -0.2, tail: { len: 7, rise: 0.15, thick: 0.5, tip: 'spikes' } }),
+  ankylo: r => ({ legs: 4, legLen: 2.2, foot: [2, 2], body: { R: [4, 2, 4.6] }, back: 'spikes', head: { R: [2, 1.4, 1.8], snout: 1, horns: 2, spread: 1 }, neckUp: 0, tail: { len: 7, rise: 0, curl: 0.3, thick: 0.45, tip: 'club' } }),
+  spino: r => ({ ...CREATURES.rex(r), back: 'sail', head: { R: [1.8, 1.5, 2], snout: 3.5, jaw: 0.35, teeth: true } }),
+  // Monsters
+  brute: r => ({ legs: 2, legLen: 3, foot: [3, 2], claws: true, body: { R: [3.6, 3.6, 3], pitch: 0.45 }, bodyUp: 0.9, legZ: 0.2, head: { R: [1.8, 1.6, 1.6], jaw: 0.5, teeth: true, horns: r() < 0.7 ? 2 : 0, eyes: r() < 0.3 ? 1 : 2 }, neckUp: 0.8, arms: { len: 8, ground: true, up: 0.5, fwd: 0.2, claws: true }, back: r() < 0.5 ? 'spikes' : null }),
+  spider: r => ({ legs: 8, legLen: 5, spidery: true, splay: 3.5, thin: true, stride: 0.6, hipX: 0.5, foot: [1, 1], body: { R: [2.4, 1.8, 2.4] }, body2: { R: [3.6, 3, 4], dy: 0.6, pitch: 0.2 }, head: { R: [1.6, 1.2, 1.2], eyes: r() < 0.5 ? 4 : 6, jaw: 0.6, teeth: true }, neckUp: -0.1 }),
+  scorpion: r => ({ legs: 6, legLen: 3.5, spidery: true, splay: 2.6, thin: true, foot: [1, 1], body: { R: [3, 1.6, 4] }, head: { R: [1.6, 1.1, 1.2], eyes: 2 }, arms: { len: 5, claw: true, up: 0, fwd: 0.8 }, tail: { len: 10, rise: 1.4, arc: 3, thick: 0.6, tip: 'stinger', up: 0.3 } }),
+  blob: r => ({ legs: 0, sit: 0.6, body: { R: [4.4, 3.8, 4] }, bodyUp: 0, head: { R: [2.2, 1.4, 1.2], eyes: Math.ceil(r() * 4) + 1, jaw: 0.4, teeth: true, horns: r() < 0.5 ? 2 : 0 }, neckUp: 0.3, tentacles: 4 + Math.floor(r() * 4) }),
+  serpent: r => ({ legs: 0, sit: -0.6, body: { R: [3, 1.6, 3.6] }, neck: { len: 12, rise: 1.2, bend: 3, thick: 0.85 }, neckUp: 0.2, head: { R: [2, 1.6, 2], snout: 2, jaw: 0.6, teeth: true, horns: r() < 0.6 ? 2 : 0, crest: r() < 0.4 }, tail: { len: 10, rise: 0, curl: 0.7, arc: 0, thick: 0.6, tip: r() < 0.5 ? 'stinger' : null }, back: 'spikes' }),
+  hydra: r => ({ legs: 4, legLen: 3.5, foot: [3, 2], claws: true, body: { R: [3.6, 2.8, 4.4] }, heads: 3, neck: { len: 6, rise: 0.8, bend: 1, thick: 0.5 }, neckUp: 0.5, head: { R: [1.4, 1.2, 1.4], snout: 1.5, jaw: 0.5, teeth: true, horns: 2 }, tail: { len: 7, rise: 0, curl: 0.4, thick: 0.5, tip: 'spikes' }, wings: r() < 0.4 ? 2 : 0, back: 'spikes' }),
+  cyclops: r => ({ legs: 2, legLen: 5, foot: [3, 2], body: { R: [3, 3.4, 2.6], pitch: 0.15 }, bodyUp: 0.9, legZ: 0, head: { R: [2, 2, 1.8], eyes: 1, jaw: 0.3, teeth: true, horns: r() < 0.6 ? 1 : 2 }, neckUp: 0.9, arms: { len: 6, up: 0.4, fwd: 0.1, claws: true } }),
+  bug: r => ({ legs: 6, legLen: 3, spidery: true, splay: 2.2, thin: true, foot: [1, 1], body: { R: [2.4, 1.8, 2.8] }, body2: { R: [3.2, 2.4, 4], dy: 0.4 }, head: { R: [1.6, 1.3, 1.3], eyes: 2, jaw: 0.5, teeth: true, horns: 2, spread: 0.3, hornFwd: 1.2 }, wings: r() < 0.6 ? 1 : 0 }),
+  dragon: r => ({ legs: 4, legLen: 4, foot: [3, 2], claws: true, body: { R: [3, 2.6, 4.6], pitch: -0.1 }, neck: { len: 6, rise: 0.9, bend: 1, thick: 0.6 }, neckUp: 0.5, head: { R: [1.8, 1.5, 1.8], snout: 2, jaw: 0.5, teeth: true, horns: 2, hornFwd: -0.6 }, tail: { len: 10, rise: 0.1, curl: 0.5, thick: 0.4, tip: 'spikes' }, wings: 2, back: 'spikes' }),
+  // Animals
+  dog: r => ({ legs: 4, legLen: 4, thin: r() < 0.5, foot: [2, 2], body: { R: [2, 2, 3.6] }, neck: { len: 2, rise: 1.0, thick: 1 }, neckUp: 0.4, head: { R: [1.6, 1.6, 1.6], snout: r() < 0.7 ? 1.8 : 0, ears: r() < 0.5 ? 'pointy' : 'flap' }, tail: { len: 3.5, rise: 0.9, curl: 0.3, thick: 0.2 } }),
+  cat: r => ({ legs: 4, legLen: 3.6, thin: true, foot: [2, 2], body: { R: [1.8, 1.8, 3.4] }, neckUp: 0.6, head: { R: [1.8, 1.6, 1.5], ears: 'pointy', eyes: 2 }, tail: { len: 6, rise: 1.3, curl: 0.6, arc: 1, thick: 0 } }),
+  horse: r => ({ legs: 4, legLen: 6, thin: true, foot: [2, 2], body: { R: [2.4, 2.4, 4.4] }, neck: { len: 4.5, rise: 1.1, thick: 1 }, neckUp: 0.5, head: { R: [1.4, 1.4, 1.6], snout: 2.2, ears: 'pointy', crest: true }, tail: { len: 4, rise: -0.6, curl: 0.2, thick: 0.4 } }),
+  giraffe: r => ({ legs: 4, legLen: 7.5, thin: true, foot: [2, 2], body: { R: [2.2, 2.2, 3.4], pitch: 0.2 }, neck: { len: 10, rise: 1.25, thick: 0.6 }, neckUp: 0.5, head: { R: [1.2, 1.2, 1.4], snout: 1.6, horns: 2, spread: 0.1, ears: 'nub' }, tail: { len: 3, rise: -1, thick: 0 } }),
+  bird: r => ({ legs: 2, legLen: 3.5, thin: true, foot: [2, 2], claws: true, body: { R: [2.2, 2.4, 3], pitch: -0.4 }, legZ: 0.1, neckUp: 0.7, head: { R: [1.4, 1.4, 1.4], beak: true, crest: r() < 0.5 }, tail: { len: 3, rise: 0.3, thick: 0, tip: 'fan' }, wings: 1 }),
+  bunny: r => ({ legs: 4, legLen: 2.4, legLen2: 3.2, foot: [3, 2], body: { R: [2.4, 2.4, 3], pitch: 0.35 }, neckUp: 0.8, head: { R: [1.8, 1.6, 1.6], ears: 'long' }, tail: { len: 1, rise: 0.5, tip: 'club', thick: 0 } }),
+  turtle: r => ({ legs: 4, legLen: 1.8, splay: 1.4, foot: [2, 2], body: { R: [4, 2.2, 4.4] }, bodyUp: 0.3, back: 'shell', neck: { len: 2.5, rise: 0.4, thick: 1 }, neckUp: -0.2, head: { R: [1.3, 1.1, 1.3] }, tail: { len: 1.5, rise: -0.3, thick: 0 } }),
+  elephant: r => ({ legs: 4, legLen: 4.5, foot: [2, 2], body: { R: [3.4, 3.2, 4.4] }, neckUp: 0.4, head: { R: [2.2, 2.2, 1.8], ears: 'flap', trunk: true, tusks: true }, tail: { len: 3, rise: -1.2, thick: 0 } }),
+  bear: r => ({ legs: 4, legLen: 3.6, foot: [3, 2], claws: true, body: { R: [3, 3, 4], pitch: -0.1 }, neckUp: 0.5, head: { R: [2, 1.8, 1.8], snout: 1.4, ears: 'nub', jaw: r() < 0.4 ? 0.4 : 0, teeth: true }, tail: { len: 1, rise: 0.3, thick: 1 } }),
+};
+const CREATURE_SETS = {
+  dinosaur: ['rex', 'raptor', 'sauropod', 'trike', 'stego', 'ankylo', 'spino'],
+  monster: ['brute', 'spider', 'scorpion', 'blob', 'serpent', 'hydra', 'cyclops', 'bug', 'dragon'],
+  animal: ['dog', 'cat', 'horse', 'giraffe', 'bird', 'bunny', 'turtle', 'elephant', 'bear'],
+};
+const SPECIES = {
+  rex: 'T. rex', raptor: 'Raptor', sauropod: 'Long-neck', trike: 'Triceratops', stego: 'Stegosaurus', ankylo: 'Ankylosaurus', spino: 'Spinosaurus',
+  brute: 'Brute', spider: 'Giant spider', scorpion: 'Scorpion', blob: 'Tentacle blob', serpent: 'Sea serpent', hydra: 'Three-headed hydra', cyclops: 'Cyclops', bug: 'Mega bug', dragon: 'Dragon',
+  dog: 'Dog', cat: 'Cat', horse: 'Horse', giraffe: 'Giraffe', bird: 'Bird', bunny: 'Bunny', turtle: 'Turtle', elephant: 'Elephant', bear: 'Bear',
+};
+function posedCreature(b, S, kind) {
+  const set = CREATURE_SETS[kind], force = globalThis.__creature, name = force && set.includes(force) ? force : set[(Math.imul(CSEED ^ 0x9e37, 0x85ebca6b) >>> 7) % set.length];
+  b.creature = name;
+  b.species = name;
+  const ok = creature(b, S, CREATURES[name](b.rand));
+  // Rest the lowest piece on the ground.
+  let low = Infinity;
+  for (const p of b.pieces) if (p.world) low = Math.min(low, p.world.y - (p.h || 3) * 0.2);
+  if (isFinite(low)) for (const p of b.pieces) if (p.world) p.world.y -= low;
+  return ok;
+}
+
+// ---- House: laid course by course like a real LEGO build ----
+function brickHouse(b, S) {
+  const K = creatureKit(b), { take, takeX, deco, put, run } = K;
+  const rnd = b.rand, pk = a => a[Math.floor(rnd() * a.length)], I = [0, 0, 0, 1];
+  const P = b.pal;
+  const W = 2 * Math.round(Z([3, 4, 5, 6, 7, 8, 9], S) + (rnd() < 0.4 ? 1 : 0)), D = 2 * Math.round(Z([3, 3, 4, 4, 5, 6, 7], S) + (rnd() < 0.3 ? 1 : 0));
+  const storeys = S >= 3 && rnd() < 0.45 ? 2 : 1, floorC = S >= 2 ? 4 : 3, courses = floorC * storeys;
+  const roof = pk(S >= 2 ? ['gable', 'gable', 'hip', 'flat', 'gable'] : ['gable', 'flat']);
+  const porch = S >= 2 && rnd() < 0.55, chimney = roof !== 'flat' && rnd() < 0.6;
+  const cols = [P.primary, P.secondary, P.accent].filter(Boolean).sort(() => rnd() - 0.5);
+  const wall = cols[0], wall2 = rnd() < 0.5 ? cols[1] : wall, trim = cols[1] || P.joint, roofC = pick2(), doorC = cols[2] || P.joint;
+  function pick2() { const sl = new Map(); for (const t of b.types) if (t.shape === 'slope' && !t.color.trans && t.L === 2 && t.W === 2) sl.set(t.color.id, [t.color, (sl.get(t.color.id)?.[1] || 0) + t.count]); const o = [...sl.values()].filter(v => v[1] >= 8).map(v => v[0]).filter(c => c.id !== wall.id); return o.length ? pk(o) : P.joint; }
+  const glass = b.types.find(t => t.count >= 4 && t.color.trans && t.shape === 'box' && t.h === 3 && t.W === 1) || null;
+  const Y = c => 0.4 + c * 1.2 + 0.6;
+  const ALONG = (x, z, L, horiz) => horiz ? { pos: [x + L / 2, 0, z + 0.5], ex: { w: L, d: 1 } } : { pos: [x + 0.5, 0, z + L / 2], ex: { w: 1, d: L } };
+  // Openings per wall side (0 front, 1 right, 2 back, 3 left): [start, width, c0, c1]
+  const open = { 0: [], 1: [], 2: [], 3: [] };
+  const doorW = W >= 10 && rnd() < 0.4 ? 4 : 2, doorX = W / 2 - doorW / 2;
+  open[0].push([doorX, doorW, 0, 3, 'door']);
+  const winW = pk([2, 2, 4]), winH = pk([2, 2, 3].map(v => Math.min(v, floorC - 1)));
+  for (let f = 0; f < storeys; f++) {
+    const c0 = f * floorC + 1, c1 = Math.min(c0 + winH, (f + 1) * floorC - (f === storeys - 1 ? 0 : 0));
+    const spots = (len, avoid) => { const out = []; const gap = winW + pk([2, 3, 4]); for (let s = 2; s + winW <= len - 2; s += gap) if (!avoid || !(s < avoid[0] + avoid[1] + 1 && s + winW > avoid[0] - 1)) out.push(s); return out; };
+    const sym = arr => arr.filter(s => true);
+    for (const s of spots(W, f === 0 ? [doorX, doorW] : null)) open[0].push([s, winW, c0, c1, 'win']);
+    for (const s of spots(W)) open[2].push([s, winW, c0, c1, 'win']);
+    for (const s of spots(D)) { open[1].push([s, winW, c0, c1, 'win']); open[3].push([s, winW, c0, c1, 'win']); }
+  }
+  // Mirror front windows so the front reads balanced.
+  const isOpen = (side, u, c) => open[side].some(([s, w, c0, c1]) => u >= s && u < s + w && c >= c0 && c < c1);
+  const lay = (ids, side, c, col) => {
+    const horiz = side === 0 || side === 2, len = horiz ? W : D;
+    const odd = c % 2 === 1, own = horiz ? !odd : odd; // corners alternate between walls
+    let u = own ? 0 : 1; const end = own ? len : len - 1;
+    let first = true;
+    while (u < end) {
+      if (isOpen(side, u, c)) { u++; first = true; continue; }
+      let run2 = 0; while (u + run2 < end && !isOpen(side, u + run2, c)) run2++;
+      let L = run2 >= 4 ? 4 : run2 >= 2 ? 2 : 1;
+      if (first && odd && run2 >= 3 && L === 4) L = 2;
+      if (first && !odd && run2 >= 3 && L === 4 && rnd() < 0.3) L = 3 <= run2 ? 2 : L;
+      first = false;
+      let t = take('box', L, 1, 3, [col]);
+      if (!t) { L = 1; t = take('box', 1, 1, 3, [col]); }
+      const x = side === 0 ? u : side === 2 ? u : side === 1 ? W - 1 : 0, z = side === 0 ? 0 : side === 2 ? D - 1 : u;
+      const a = ALONG(x, z, L, horiz); a.pos[1] = Y(c);
+      put(ids, t, a.pos, I, a.ex);
+      u += L;
+    }
+  };
+  run('Lay the base plates', ids => {
+    const z0 = porch ? -3 : -1, x0 = -1, x1 = W + 1, z1 = D + 1;
+    for (let z = z0; z < z1; z += 2) for (let x = x0; x < x1;) {
+      const L = x + 4 <= x1 ? 4 : 2, t = take('box', L, 2, 1, [P.joint]) || take('box', 2, 2, 1, [P.joint]);
+      put(ids, t, [x + L / 2, 0.2, z + 1], I, { w: L, d: 2 }); x += L;
+    }
+  });
+  for (let f = 0; f < storeys; f++) {
+    run(storeys > 1 ? (f ? 'Build the upstairs walls' : 'Build the ground floor walls') : 'Build the walls', ids => {
+      for (let c = f * floorC; c < (f + 1) * floorC; c++) {
+        const col = c === (f + 1) * floorC - 1 && f < storeys - 1 ? trim : f ? wall2 : wall;
+        for (const side of [0, 1, 2, 3]) lay(ids, side, c, col);
+      }
+    });
+    run(f ? 'Fit the upstairs windows' : storeys > 1 ? 'Fit the door and windows' : 'Fit the door and windows', ids => {
+      for (const side of [0, 1, 2, 3]) for (const [s, w, c0, c1, kind] of open[side]) {
+        if (c0 < f * floorC || c0 >= (f + 1) * floorC) continue;
+        const horiz = side === 0 || side === 2;
+        const x = side === 1 ? W - 1 : side === 3 ? 0 : s, z = side === 0 ? 0 : side === 2 ? D - 1 : s;
+        const lint = take('box', w, 1, 1, [trim]) || take('box', 2, 1, 1, [trim]);
+        const top = ALONG(x, z, w, horiz); top.pos[1] = 0.4 + c1 * 1.2 + 0.2;
+        if (c1 < courses) put(ids, lint, top.pos, I, top.ex);
+        if (kind === 'door') {
+          for (let c = c0; c < c1; c++) { const a = ALONG(x, z + (horiz ? 0.35 : 0), w, horiz); a.pos[1] = Y(c); put(ids, take('box', w, 1, 3, [doorC]) || take('box', 2, 1, 3, [doorC]), a.pos, I, a.ex); }
+        } else {
+          const sill = ALONG(x + (side === 1 ? 0.5 : side === 3 ? -0.5 : 0), z + (side === 0 ? -0.5 : side === 2 ? 0.5 : 0), w, horiz); sill.pos[1] = 0.4 + c0 * 1.2 - 0.2;
+          put(ids, take('box', w, 1, 1, [trim]) || lint, sill.pos, I, sill.ex);
+          if (glass) for (let c = c0; c < c1; c++) for (let k = 0; k < w; k += glass.L) { const a = ALONG(horiz ? x + k : x, horiz ? z : z + k, glass.L, horiz); a.pos[1] = Y(c); put(ids, glass, a.pos, I, a.ex); }
+        }
+      }
+    });
+  }
+  const topY = 0.4 + courses * 1.2;
+  if (porch) run('Build the porch', ids => {
+    const post = take('round', 1, 1, 3, [trim]) || take('box', 1, 1, 3, [trim]);
+    for (const x of [0, W - 1]) for (let c = 0; c < floorC; c++) put(ids, post, [x + 0.5, Y(c), -2.5], I);
+    const pc = 0.4 + floorC * 1.2;
+    for (let x = -1; x < W + 1;) { const L = x + 4 <= W + 1 ? 4 : 2; put(ids, take('box', L, 2, 1, [trim]) || take('box', 2, 2, 1, [trim]), [x + L / 2, pc + 0.2, -2], I, { w: L, d: 2 }); x += L; }
+    for (let x = -1; x < W + 1; x += 2) put(ids, take('slope', 2, 2, 3, [roofC]), [x + 1, pc + 0.4 + 0.6, -2], I);
+  });
+  run('Lay the ceiling', ids => {
+    for (let z = -1; z < D + 1; z += 2) for (let x = -1; x < W + 1;) { const L = x + 4 <= W + 1 ? 4 : 2; put(ids, take('box', L, 2, 1, [trim]) || take('box', 2, 2, 1, [trim]), [x + L / 2, topY + 0.2, z + 1], I, { w: L, d: 2 }); x += L; }
+  });
+  const ry = topY + 0.4;
+  if (roof === 'flat') {
+    run('Build the roof wall', ids => {
+      for (let x = -1; x < W + 1; x += 2) { put(ids, take('box', 2, 1, 3, [wall]), [x + 1, ry + 0.6, -0.5], I, { w: 2, d: 1 }); put(ids, take('box', 2, 1, 3, [wall]), [x + 1, ry + 0.6, D + 0.5], I, { w: 2, d: 1 }); }
+      for (let z = 0; z < D; z += 2) { put(ids, take('box', 2, 1, 3, [wall]), [-0.5, ry + 0.6, z + 1], I, { w: 1, d: 2 }); put(ids, take('box', 2, 1, 3, [wall]), [W + 0.5, ry + 0.6, z + 1], I, { w: 1, d: 2 }); }
+    });
+    run('Add the roof garden', ids => {
+      const bush = take('round', 2, 2, 3, [{ id: 2 }, { id: 10 }, P.accent]);
+      for (let i = 0; i < Math.max(2, W / 3); i++) put(ids, bush, [1 + Math.floor(rnd() * (W - 2)) + 0.5, ry + 0.6, 1 + Math.floor(rnd() * (D - 2)) + 0.5], I);
+      const d = deco(['dish', 'antenna']); if (d) put(ids, d, [W - 1.5, ry + 0.6, D - 1.5], I);
+    });
+    return true;
+  }
+  run('Build the roof', ids => {
+    for (let i = 0; ; i++) {
+      const f = -1 + i, bz = D + 1 - i, y = ry + i * 1.2 + 0.6;
+      if (bz - f < 2) break;
+      const xa = roof === 'hip' ? -1 + i : -1, xb = roof === 'hip' ? W + 1 - i : W + 1;
+      if (xb - xa < 2) break;
+      if (bz - f <= 2) { for (let x = xa; x < xb; x += 2) put(ids, take('box', 2, 2, 3, [roofC]) , [x + 1, y, f + 1], I); break; }
+      for (let x = xa; x < xb;) { const L = x + 4 <= xb ? 4 : 2, t = (L === 4 && takeX('slope', 4, 2, 3, roofC)) || takeX('slope', 2, 2, 3, roofC) || take('slope', 2, 2, 3, [roofC]), LL = t?.L === 4 || t?.W === 4 ? L : 2;
+        put(ids, t, [x + LL / 2, y, f + 1], I, { w: LL, d: 2 }); put(ids, t, [x + LL / 2, y, bz - 1], frameQuat([0, 1, 0], [0, 0, -1]), { w: LL, d: 2 }); x += LL; }
+      if (roof === 'hip') for (let z = f + 2; z < bz - 2; z += 2) { const t = take('slope', 2, 2, 3, [roofC]); put(ids, t, [xa + 1, y, z + 1], frameQuat([0, 1, 0], [1, 0, 0])); put(ids, t, [xb - 1, y, z + 1], frameQuat([0, 1, 0], [-1, 0, 0])); }
+      else for (const x of [0, W - 1]) for (let z = f + 2; z < bz - 2; z += 2) put(ids, take('box', 2, 1, 3, [wall2]) || take('box', 1, 1, 3, [wall2]), [x + 0.5, y, z + 1], I, { w: 1, d: 2 });
+      const inner = roof === 'hip' ? [xa + 2, xb - 2] : [1, W - 1];
+      for (let z = f + 2; z < bz - 2; z += 2) for (let x = inner[0]; x < inner[1]; x += 2) put(ids, take('box', 2, 2, 1, [P.joint]), [x + 1, y - 0.4, z + 1], I);
+    }
+  });
+  if (chimney) run('Build the chimney', ids => {
+    const t = take('box', 2, 2, 3, [P.joint, trim]), x = W - 3, z = Math.max(0, Math.floor(D / 2) - 2);
+    for (let c = 0; c < Math.ceil(D / 2) + 2; c++) put(ids, t, [x + 1, ry + c * 1.2 + 0.6, z + 1], I);
+  });
+  return true;
+}
+
 const PLAN_FN = {
+  bhouse: b => brickHouse(b, b.S),
+  pmonster: b => posedCreature(b, b.S, 'monster'), pdino: b => posedCreature(b, b.S, 'dinosaur'), panimal: b => posedCreature(b, b.S, 'animal'),
   posed: b => posedMech(b, b.S),
   mech: b => mech(b, b.S), biped: b => biped(b, b.S, false), mbiped: b => biped(b, b.S, true), tank: b => tank(b, b.S),
   beast: b => beast(b, b.S), longneck: b => longneck(b, b.S), spider: b => spider(b, b.S), blob: b => blob(b, b.S),
@@ -1200,15 +1693,16 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
     let champ = null;
     // Retry with fresh seeds when a build comes out too small for its size: a rich pile should never give a stub.
     for (let tryN = 0; tryN < 6; tryN++) {
-      const order = [plans[Math.floor(rand0() * plans.length)], ...[...plans].sort(() => rand0() - 0.5)];
+      const order = [plans[Math.floor(rand0() * plans.length)], ...[...plans].sort(() => rand0() - 0.5), ...(KINDS[k].fallback || [])];
       let best = null;
       for (const plan of [...new Set(order)]) {
         for (let S = maxS; S >= 0; S--) {
+          CSEED = seed >>> 0;
           ZSEED = plan === "dino" ? 0 : (seed * 2654435761 + tryN * 40503) >>> 0 || 1;
           const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length + tryN * 977));
           b.S = S;
           const ok = PLAN_FN[plan](b);
-          if (ok && plan !== 'posed') finish(b, S);
+          if (ok && !b.creature && plan !== 'posed' && plan !== 'bhouse') finish(b, S);
           if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
           if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
         }
@@ -1233,7 +1727,7 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
   const leftover = parts.reduce((s, p) => s + p.qty, 0) - b.pieces.length;
   return {
     name: makeName(makeRng(seed + 99), kind),
-    kind, kindLabel: KINDS[kind].label, plan, planLabel: PLAN_LABEL[plan], size: best.S, seed, ok: !best.weak,
+    kind, kindLabel: KINDS[kind].label, plan, planLabel: best.b.species ? SPECIES[best.b.species] : PLAN_LABEL[plan], size: best.S, seed, ok: !best.weak,
     pieces: b.pieces, steps: b.steps.filter(s => s.pieces.length), palette: inv.palette, leftover,
   };
 }

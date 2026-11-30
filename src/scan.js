@@ -82,6 +82,14 @@ export function sandboxPile({ main, second, accent, frame = 'Dark Bluish Gray' }
   add({ num: '98138', ld: '98138', name: 'Bar 4L Light Saber Blade', cat: 7, qty: 6, img: '', color: colorOf('Trans-Pink'), role: 'accent' });
   add({ num: '4276', ld: '4276', name: 'Equipment Hose Nozzle', cat: 7, qty: 6, img: '', color: dark, role: 'frame' });
   add({ num: '3941', ld: '3941', name: 'Brick Round 1 x 1', cat: 5, qty: 12, img: '', color: colorOf('Trans-Pink') });
+  // Creature bits: claws/teeth, big horns, eyes.
+  const white = colorOf('White'), blk = colorOf('Black');
+  add({ num: '53451', ld: '53451', name: 'Barb / Claw / Tooth Small', cat: 27, qty: 40, img: '', color: white, role: 'accent' });
+  add({ num: '87747', ld: '87747', name: 'Barb / Horn Large', cat: 27, qty: 16, img: '', color: white, role: 'accent' });
+  add({ num: '87747', ld: '87747', name: 'Barb / Horn Large', cat: 27, qty: 16, img: '', color: colorOf(accent) || white, role: 'accent' });
+  add({ num: '4073', ld: '4073', name: 'Plate Round 1 x 1', cat: 21, qty: 24, img: '', color: blk });
+  add({ num: '98138', ld: '98138', name: 'Tile Round 1 x 1 Eye', cat: 19, qty: 12, img: '', color: colorOf('Trans-Yellow') || white });
+  add({ num: '3065', ld: '3065', name: 'Brick 1 x 2 without Bottom Tube', cat: 11, qty: 60, img: '', color: colorOf('Trans-Clear') || white });
   return parts;
 }
 
