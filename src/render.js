@@ -343,6 +343,7 @@ export class Viewer {
       group.add(mesh, lines);
       if (p.world) {
         group.position.set(p.world.x, p.world.y, p.world.z);
+        if (p.quat) group.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
       } else if (p.tech) {
         // Technic pieces use studs on every axis; pins sit on the boundary between two layers.
         group.position.set(p.x + p.w / 2, p.y + p.h / 2, p.shape === 'tpin' ? p.z : p.shape === 'taxle' ? p.z + p.L / 2 : p.z + 0.5);
@@ -397,7 +398,7 @@ export class Viewer {
       for (const o of this.objs) { o.mesh.geometry = o.block.full; o.lines.geometry = o.block.edges; }
       return;
     }
-    const todo = this.objs.filter(o => !o.piece.tech && o.piece.shape !== 'ball' && !o.piece.world && !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
+    const todo = this.objs.filter(o => !o.piece.tech && o.piece.shape !== 'ball' && (!o.piece.world || o.piece.quat) && !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
     const ids = [...new Set(todo.map(o => ldrawId(o.piece)))];
     let done = 0;
     onProgress?.(0, ids.length);

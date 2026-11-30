@@ -162,6 +162,7 @@ function askForKey(note) {
 
 function ensureViewer() {
   if (!viewer) viewer = new Viewer($('canvas'));
+  window.__viewer = viewer;
   return viewer;
 }
 
