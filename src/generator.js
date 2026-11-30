@@ -904,201 +904,253 @@ function Z(a, S) {
 }
 
 function posedMech(b, S) {
-  const P = b.pal;
-  const frame = P.joint, shell = P.secondary, body = P.primary, acc = P.accent || P.primary;
-  const pick = (shape, L, W, h, ...cols) => {
-    const c = b.types.filter(t => t.count > 0 && t.h === h && !t.tile && t.shape === shape && ((t.L === L && t.W === W) || (t.L === W && t.W === L)));
-    for (const col of cols) { const f = c.find(t => t.color.id === col.id && t.count >= 2); if (f) return f; }
-    return c.find(t => t.count >= 2) || null;
+  const K = creatureKit(b), { take, takeX, deco, put, run, chain } = K;
+  const rnd = b.rand, R = (a, c) => a + (c - a) * rnd(), sg = () => (rnd() < 0.5 ? -1 : 1), pk = a => a[Math.floor(rnd() * a.length)];
+  const P = b.pal, I = [0, 0, 0, 1];
+  const uniq = arr => [...new Map(arr.filter(Boolean).map(c => [c.id, c])).values()];
+  const greys = uniq(b.types.filter(t => /Gray|Grey|Black/.test(t.color.name) && !t.color.trans && t.count >= 4).map(t => t.color));
+  const frame = P.joint || greys[0] || P.secondary, frame2 = greys.find(c => c.id !== frame.id) || frame;
+  const pool = uniq([P.primary, P.secondary, P.accent]).filter(c => c.id !== frame.id && c.id !== frame2.id);
+  const arm1 = pool.length ? pk(pool) : P.primary, arm2 = pool.find(c => c.id !== arm1.id) || frame2;
+  const pop = uniq([P.accent, ...pool]).find(c => c.id !== arm1.id && c.id !== arm2.id) || arm2;
+  const eyeT = b.types.find(t => t.count >= 1 && t.color.trans && t.shape === 'round' && t.L === 1 && t.h === 1) || take('round', 1, 1, 1, [pop]);
+  if (!take('round', 1, 1, 3, [frame]) || !take('box', 2, 2, 3, [frame]) || !take('round', 2, 2, 1, [frame])) return false;
+  const sc = [0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.45][S];
+  const Q = frameQuat, ball = K.ball;
+  // Thin rod along a bone.
+  const rod = (ids, a, c, col = frame) => {
+    const len = V.len(V.sub(c, a)); if (len < 0.3) return;
+    const d = V.norm(V.sub(c, a)), n = Math.max(1, Math.round(len / 1.2));
+    for (let i = 0; i < n; i++) put(ids, take('round', 1, 1, 3, [col]), V.add(a, V.mul(d, (i + 0.5) * len / n)), Q(d, [0.01, 0, 1]));
   };
-  const ball = { num: 'ball', ld: 'ball', name: 'Technic Ball Joint', img: '', color: frame, key: 'ball|' + frame.id, shape: 'ball', studs: false, h: 2, L: 1, W: 1, count: 9999 };
-  const T = {};
-  const want = (id, ...a) => { T[id] = pick(...a); return T[id]; };
-  want('foot', 'box', 3, 2, 1, frame, shell); want('toe', 'slope', 2, 1, 3, acc, shell); want('rod', 'round', 1, 1, 3, frame, shell);
-  want('limb', 'round', 2, 2, 3, shell, body, frame); want('limb2', 'round', 2, 2, 3, body, shell);
-  want('block', 'box', 2, 2, 3, body, shell); want('side', 'box', 1, 2, 3, body, shell); want('plate', 'box', 3, 2, 1, shell, frame);
-  want('pelvis', 'box', 3, 1, 3, shell, frame); want('slope', 'slope', 2, 2, 3, shell, acc); want('head', 'box', 2, 1, 3, frame, shell);
-  want('cap', 'box', 2, 2, 1, shell, acc);
-  if (!T.foot || !T.rod || !T.limb || !T.block || !T.plate || !T.pelvis || !T.head || !T.cap) return false;
-  T.slope = T.slope || T.toe; T.toe = T.toe || T.slope; T.side = T.side || T.block; T.limb2 = T.limb2 || T.limb;
-  const blade = b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.W === 1 && t.h === 3 && t.color.trans) || T.rod;
-  const slopes = b.types.filter(t => t.count >= 4 && t.shape === 'slope' && !t.tile && t.h <= 3).sort(() => b.rand() - 0.5);
-  const decoOf = kinds => b.decos.filter(t => t.count > 0 && kinds.includes(t.deco)).sort(() => b.rand() - 0.5);
-  const R = (a, c) => a + (c - a) * b.rand();
-  const sgnRand = () => (b.rand() < 0.5 ? -1 : 1);
+  // Ribbed "bellows": round plates stacked along an axis.
+  const rings = (ids, c, axis, n, cols = [frame, frame2]) => {
+    for (let i = 0; i < n; i++) put(ids, take('round', 2, 2, 1, [cols[i % cols.length]]) || take('round', 1, 1, 1, [cols[0]]), V.add(c, V.mul(axis, (i - (n - 1) / 2) * 0.42)), Q(axis, [0.01, 0, 1]));
+  };
+  // A slope whose sloped face looks toward `face`, standing up along `up`.
+  const plate = (ids, t, pos, up, face) => put(ids, t, pos, Q(up, V.mul(face, -1)));
 
-  const mk = (t, pos, q, extra = {}) => {
-    const shape = t.shape || 'deco';
-    const L = t.L || 1, Wd = t.W || 1, h = t.h || 3;
-    const r = Math.max(L, Wd, h * 0.4) * 0.8;
-    return b.putWorld(t, shape, { x: pos[0], y: pos[1], z: pos[2] }, { x: r, y: r, z: r }, { quat: q, w: L, d: Wd, h, deco: t.deco || null, studs: !!t.studs, L, W: Wd, ...extra });
-  };
-  const run = (label, fn) => { b.step(label); const ids = []; fn(ids); if (ids.length) b.addToStep(ids); };
-  const PH3 = 1.2;
-  // Stack pieces of height 1.2 along a bone from a to b (thick limbs).
-  const bone = (ids, ta, tb, a, c, back, cols) => {
-    const len = V.len(V.sub(c, a)), n = Math.max(1, Math.round(len / PH3)), dir = V.norm(V.sub(c, a)), q = frameQuat(dir, back);
-    for (let i = 0; i < n; i++) ids.push(mk(i % 2 ? tb : ta, V.add(a, V.mul(dir, (i + 0.5) * len / n)), q));
-    return { dir, q };
-  };
-  const side = sgnRand();
-  const stride = R(1.0, 2.0), wide = R(0.4, 0.9), crouch = R(0.0, 0.5);
-  const pitch = R(0.05, 0.3), twist = R(0.2, 0.5) * sgnRand(), headTurn = R(-0.35, 0.35) + twist * 0.4;
-  const l1 = 3.1, l2 = 3.1;
-  const hipY = 0.85 + 5.3 - crouch * 0.8;
-  const P0 = [0, hipY, 0];
+  // ---- Pose ----
+  const side = sg(), stride = R(0.8, 2.2) * sc, wide = R(0.3, 1.3) * sc, crouch = R(0, 0.9) * sc;
+  const l1 = 3.2 * sc, l2 = 3.2 * sc, hipY = 1.0 + (l1 + l2) * 0.9 - crouch, P0 = [0, hipY, 0];
   const legs = {};
   for (const s of [-1, 1]) {
-    const fwd = s === side;
-    const foot = [s * (1.5 + wide), 0.2, fwd ? -stride : stride * 0.55];
-    const ankle = [foot[0], 0.85, foot[2] + 0.35];
-    const hip = [s * 1.35, hipY, 0];
-    const knee = ik(hip, ankle, l1, l2, [s * 0.25, 0.0, -1]);
-    legs[s] = { foot, ankle, hip, knee, yaw: s * R(0.05, 0.25) };
+    const fwd = s === side, foot = [s * (1.4 * sc + wide), 0.2, fwd ? -stride : stride * 0.6];
+    const ankle = V.add(foot, [0, 1.6, 0.3]), hip = [s * 1.5 * sc, hipY, 0];
+    legs[s] = { foot, ankle, hip, knee: ik(hip, ankle, l1, l2, [s * 0.2, 0, -1]) };
   }
-  // Torso frame: leans forward a little and twists.
-  const up = rotY(rotX([0, 1, 0], -pitch), twist), back = rotY(rotX([0, 0, 1], -pitch), twist), right = V.cross(up, back);
-  const waist = V.add(P0, [0, 0.8, 0]);
-  const at = (o, k, bk = 0, r = 0) => V.add(V.add(V.add(o, V.mul(up, k)), V.mul(back, bk)), V.mul(right, r));
+  // The spine curve sets the silhouette: hunched, upright or arched back.
+  const twist = R(0.15, 0.5) * sg(), pitch = R(-0.05, 0.45), bow = R(-0.4, 1.6) * sc, spineLen = R(3.2, 4.6) * sc;
+  const S0 = V.add(P0, [0, 0.9, 0]);
+  const spineDir = rotY(rotX([0, 1, 0], -pitch), twist), back0 = rotY([0, 0, 1], twist);
+  const S2 = V.add(S0, V.mul(spineDir, spineLen)), S1 = V.add(V.lerp(S0, S2, 0.5), V.mul(back0, bow));
+  const up = V.norm(V.sub(S2, K.bez(S0, S1, S2, 0.85)));
+  const back = V.norm(V.sub(back0, V.mul(up, V.dot(back0, up)))), right = V.cross(up, back), fwdC = V.mul(back, -1);
+  const at = (o, u, bk = 0, r = 0) => V.add(V.add(V.add(o, V.mul(up, u)), V.mul(back, bk)), V.mul(right, r));
+  const Cc = V.add(S2, V.mul(up, 0.6));
+  const heavy = rnd() < 0.35, wsc = sc * R(0.9, 1.15) * (heavy ? 1.15 : 1);
+  const blk = b.types.find(t => t.color.name === 'Black' && t.count >= 2) ? b.types.find(t => t.color.name === 'Black').color : frame2;
 
   run('Build the feet', ids => {
     for (const s of [-1, 1]) {
-      const L = legs[s], q = frameQuat([0, 1, 0], rotY([0, 0, 1], L.yaw));
-      ids.push(mk(T.foot, [L.foot[0], 0.2, L.foot[2] - 0.05], q));
-      const toeDir = rotY([0, 0, -1], L.yaw);
-      ids.push(mk(T.toe, V.add([L.foot[0] - s * 0.6, 0.6, L.foot[2]], V.mul(toeDir, 1.15)), frameQuat([0, 1, 0], rotY([0, 0, 1], L.yaw + Math.PI))));
-      ids.push(mk(T.toe, V.add([L.foot[0] + s * 0.6, 0.6, L.foot[2]], V.mul(toeDir, 1.15)), frameQuat([0, 1, 0], rotY([0, 0, 1], L.yaw + Math.PI))));
+      const L = legs[s], yaw = s * R(0.05, 0.3), fq = Q([0, 1, 0], rotY([0, 0, 1], yaw)), fw = rotY([0, 0, -1], yaw);
+      if (heavy) {
+        put(ids, take('box', 3, 2, 1, [frame2]) || take('box', 2, 2, 1, [frame2]), L.foot, fq, { w: 2, d: 3 });
+        plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(L.foot, V.add(V.mul(fw, 0.6), [0, 0.8, 0])), [0, 1, 0], fw);
+      } else plate(ids, take('slope', 2, 2, 3, [frame2, arm1]), V.add(L.foot, [0, 0.4, 0]), [0, 1, 0], fw);
+      put(ids, take('round', 2, 2, 1, [blk, frame2]), V.add(L.foot, [0, heavy ? 0.6 : 1.2, 0.3]), fq);
+      const claw = !heavy && rnd() < 0.3 && deco(['spike'], [frame2, arm2]);
+      if (claw) for (const o of [-0.7, 0, 0.7]) put(ids, claw, V.add(V.add(L.foot, V.mul(fw, 1.8)), V.add(V.mul(rotY([1, 0, 0], yaw), o), [0, 0.1, 0])), Q(V.norm(V.add(fw, [0, -0.3, 0])), [0, 1, 0]));
+      put(ids, ball(frame), L.ankle, I);
     }
   });
-  run('Snap on the ankle joints', ids => { for (const s of [-1, 1]) ids.push(mk(ball, legs[s].ankle, [0, 0, 0, 1])); });
   run('Build the shins', ids => {
-    for (const s of [-1, 1]) { const L = legs[s]; bone(ids, T.limb, T.limb2, L.ankle, L.knee, [0, 0, 1]); }
+    for (const s of [-1, 1]) {
+      const L = legs[s], d = V.norm(V.sub(L.knee, L.ankle)), sideAx = [1, 0, 0], fw = V.norm(V.cross(sideAx, d));
+      rod(ids, L.ankle, L.knee);
+      const m = V.lerp(L.ankle, L.knee, 0.5);
+      put(ids, take('box', 2, 2, 3, [arm1]), V.add(m, V.mul(fw, 0.9)), Q(d, V.mul(fw, -1)));
+      plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(V.add(m, V.mul(fw, 0.9)), V.mul(d, 1.2)), d, fw);
+      rings(ids, V.lerp(L.ankle, L.knee, 0.15), d, 2);
+    }
   });
-  run('Snap on the knee joints', ids => { for (const s of [-1, 1]) ids.push(mk(ball, legs[s].knee, [0, 0, 0, 1])); });
+  run('Build the knees', ids => {
+    for (const s of [-1, 1]) {
+      const L = legs[s];
+      rings(ids, L.knee, [1, 0, 0], 4, [frame2, frame, arm2, frame]);
+      plate(ids, take('slope', 2, 2, 3, [arm2]) || take('slope', 2, 1, 3, [arm2]), V.add(L.knee, [0, 0.4, -1.1]), [0, 1, 0], [0, -0.2, -1]);
+    }
+  });
   run('Build the thighs', ids => {
-    for (const s of [-1, 1]) { const L = legs[s]; bone(ids, T.limb2, T.limb, L.knee, L.hip, [0, 0, 1]); }
-  });
-  run('Snap on the hip joints', ids => { for (const s of [-1, 1]) ids.push(mk(ball, legs[s].hip, [0, 0, 0, 1])); });
-  run('Build the pelvis', ids => {
-    ids.push(mk(T.plate, V.add(P0, [0, 0.55, 0]), frameQuat([0, 1, 0], rotY([0, 0, 1], twist * 0.3))));
-    ids.push(mk(T.pelvis, V.add(P0, [0, 1.2, 0]), frameQuat([0, 1, 0], rotY([0, 0, 1], twist * 0.3))));
-  });
-  run('Add the knee armour', ids => {
     for (const s of [-1, 1]) {
-      const L = legs[s], dir = V.norm(V.sub(L.hip, L.knee));
-      ids.push(mk(T.slope, V.add(L.knee, [0, 0.1, -1.15]), frameQuat([0, 0, -1], [0, 1, 0])));
+      const L = legs[s], d = V.norm(V.sub(L.hip, L.knee));
+      rod(ids, L.knee, L.hip);
+      rings(ids, V.lerp(L.knee, L.hip, 0.5), d, 3);
+      const t = take('box', 3, 1, 1, [arm1]) || take('box', 2, 1, 1, [arm1]);
+      put(ids, t, V.add(V.lerp(L.knee, L.hip, 0.5), [s * 1.1, 0, 0]), Q([s, 0, 0], [0, 0, 1]), { w: t?.L || 3, d: 1 });
+      put(ids, ball(frame), L.hip, I);
     }
   });
-  run('Snap on the waist joint', ids => ids.push(mk(ball, waist, [0, 0, 0, 1])));
-  let top = waist;
+  run('Build the hips', ids => {
+    put(ids, take('box', 2, 2, 3, [frame2]), P0, Q([0, 1, 0], back0));
+    for (const s of [-1, 1]) put(ids, take('round', 2, 2, 3, [arm2]) || take('round', 2, 2, 3, [frame]), V.add(P0, V.mul(rotY([1, 0, 0], twist * 0.3), s * 1.4 * sc)), Q([s, 0, 0], [0, 0, 1]));
+    for (const s of [-1, 1]) plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(P0, [s * 1.0 * sc, -0.6, -1.3]), [0, 1, 0.3], [s * 0.3, -0.4, -1]);
+  });
+  run('Build the curved spine', ids => {
+    const n = Math.max(6, Math.round(spineLen / 0.45));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, p = K.bez(S0, S1, S2, t), d = V.norm(V.sub(K.bez(S0, S1, S2, Math.min(1, t + 0.05)), K.bez(S0, S1, S2, Math.max(0, t - 0.05))));
+      const narrow = i % 3 === 1;
+      put(ids, narrow ? take('round', 1, 1, 1, [frame]) || take('round', 2, 2, 1, [frame]) : take('round', 2, 2, 1, [i % 2 ? frame : frame2]), p, Q(d, back));
+    }
+    // The hose that runs behind the spine.
+    const hb = V.mul(back0, 1.4 + Math.max(0, bow) * 0.4);
+    chain(ids, V.add(S0, V.mul(back0, 0.8)), V.add(S1, hb), V.add(S2, V.mul(back, 1.1)), [greys.find(c => /Black|Dark/.test(c.name)) || frame2], 0);
+    if (rnd() < 0.6) plate(ids, take('slope', 1, 2, 3, [pop]) || take('slope', 2, 2, 3, [pop]), V.add(K.bez(S0, S1, S2, 0.55), V.mul(fwdC, 1.0)), up, V.norm(V.add(fwdC, V.mul(up, -0.3))));
+  });
   run('Build the chest', ids => {
-    const layers = S >= 4 ? 3 : 2;
-    for (let i = 0; i < layers; i++) {
-      const c = at(waist, 1.0 + i * 1.2);
-      const q = frameQuat(up, back);
-      ids.push(mk(T.block, c, q));
-      ids.push(mk(T.side, at(c, 0, 0, 1.5), q)); ids.push(mk(T.side, at(c, 0, 0, -1.5), q));
+    put(ids, take('box', 3, 2, 3, [frame2]) || take('box', 2, 2, 3, [frame2]), Cc, Q(up, back), { w: 3, d: 2 });
+    put(ids, take('box', 2, 2, 3, [frame]), at(Cc, 1.2), Q(up, back));
+    for (const s of [-1, 1]) plate(ids, take('slope', 2, 2, 3, [arm1]), at(Cc, 0.6, -1.5, s * 1.0 * wsc), up, V.norm(V.add(fwdC, V.mul(right, s * 0.6))));
+    plate(ids, take('slope', 1, 2, 3, [pop]) || take('slope', 2, 2, 3, [pop]), at(Cc, -0.5, -1.4), up, V.norm(V.add(fwdC, V.mul(up, -0.4))));
+    if (heavy) {
+      for (const k of [0.2, 1.4]) for (const s of [-1, 1]) put(ids, take('box', 2, 2, 3, [arm1]), at(Cc, k, -0.4, s * 1.0), Q(up, back));
+      const vent = take('box', 1, 2, 1, [frame2]) || take('box', 2, 1, 1, [frame2]);
+      for (let i = 0; i < 3; i++) put(ids, vent, at(Cc, 0.0 + i * 0.6, -1.5), Q(back, up), { w: 2, d: 1 });
+      put(ids, take('box', 4, 2, 1, [arm2]) || take('box', 2, 2, 1, [arm2]), at(Cc, 2.1, -0.4), Q(up, back), { w: 4, d: 2 });
     }
-    top = at(waist, 0.4 + layers * 1.2);
-    ids.push(mk(T.plate, at(top, 0.2), frameQuat(up, back)));
-    ids.push(mk(T.slope, at(waist, 1.3, -1.25), frameQuat(V.mul(back, -1), up)));
+    // Shoulder bar: round plates stacked across, with frame cubes at each end.
+    rings(ids, at(Cc, 1.6), right, 5, [frame, frame2, frame, frame2, frame]);
+    for (const s of [-1, 1]) put(ids, take('box', 1, 1, 3, [frame]) || take('box', 2, 2, 3, [frame]), at(Cc, 1.6, 0, s * 1.8 * wsc), Q(up, back));
   });
-  const shoulders = {};
-  for (const s of [-1, 1]) shoulders[s] = at(top, -0.1, 0, s * 2.7);
-  run('Snap on the shoulder joints', ids => { for (const s of [-1, 1]) ids.push(mk(ball, shoulders[s], [0, 0, 0, 1])); });
-  run('Add the big shoulder armour', ids => {
+  const sh = {};
+  for (const s of [-1, 1]) sh[s] = at(Cc, 1.4, 0, s * 2.6 * wsc);
+  const pod = heavy ? pk(['shield', 'block']) : pk(['drum', 'drum', 'block', 'pylon']);
+  run('Build the shoulder pods', ids => {
+    const hinge = deco(['hinge'], [frame, arm2]);
     for (const s of [-1, 1]) {
-      const c = at(top, 0.5, 0, s * 2.7);
-      ids.push(mk(T.block, c, frameQuat(up, back)));
-      ids.push(mk(T.slope, at(c, 1.1, 0, s * 0.2), frameQuat(up, V.mul(right, s))));
-      if (S >= 3) ids.push(mk(T.cap, at(c, 0.1, -1.2, 0), frameQuat(V.mul(back, -1), up)));
-    }
-  });
-  // Arms: pose each arm in the torso frame (pitch forward / roll outward).
-  const armDir = (s, roll, pit) => V.norm(V.add(V.add(V.mul(right, s * Math.sin(roll)), V.mul(up, -Math.cos(roll) * Math.cos(pit))), V.mul(back, -Math.cos(roll) * Math.sin(pit))));
-  const arms = {};
-  // Four stances: gun and shield, twin guns, sword raised, or a double guard.
-  const armMode = Math.floor(b.rand() * 4);
-  const typeOf = s => (armMode === 1 ? 'gun' : armMode === 2 ? (s === side ? 'blade' : 'shield') : armMode === 3 ? 'shield' : s === -side ? 'gun' : 'shield');
-  for (const s of [-1, 1]) {
-    const type = typeOf(s), gun = type === 'gun';
-    const u = type === 'blade' ? armDir(s, R(0.5, 0.9), R(1.0, 1.4)) : gun ? armDir(s, R(0.25, 0.5), R(0.5, 0.9)) : armDir(s, R(0.3, 0.7), R(-0.2, 0.3));
-    const el = V.add(shoulders[s], V.mul(u, 2.6));
-    const f = type === 'blade' ? armDir(s, R(0.1, 0.4), R(1.9, 2.4)) : gun ? armDir(s, R(0.0, 0.2), R(1.3, 1.6)) : armDir(s, R(0.1, 0.3), R(0.6, 1.0));
-    arms[s] = { elbow: el, wrist: V.add(el, V.mul(f, 2.5)), u, f, gun, type };
-  }
-  run('Build the upper arms', ids => { for (const s of [-1, 1]) bone(ids, T.limb2, T.limb, shoulders[s], arms[s].elbow, V.mul(back, 1)); });
-  run('Snap on the elbow joints', ids => { for (const s of [-1, 1]) ids.push(mk(ball, arms[s].elbow, [0, 0, 0, 1])); });
-  run('Build the forearms', ids => { for (const s of [-1, 1]) bone(ids, T.limb, T.limb2, arms[s].elbow, arms[s].wrist, V.mul(back, 1)); });
-  run('Add the hands', ids => {
-    for (const s of [-1, 1]) {
-      const A = arms[s];
-      ids.push(mk(ball, A.wrist, [0, 0, 0, 1]));
-      ids.push(mk(T.block, V.add(A.wrist, V.mul(A.f, 1.1)), frameQuat(A.f, back)));
-      const claws = decoOf(['spike', 'antenna']);
-      if (claws.length) for (const o of [-0.55, 0, 0.55]) ids.push(mk(claws[0], V.add(V.add(A.wrist, V.mul(A.f, 2.0)), V.mul(right, o)), frameQuat(A.f, back)));
-    }
-  });
-  run('Add the weapon and the shield', ids => {
-    for (const s of [-1, 1]) {
-      const A = arms[s];
-      if (A.type === 'blade') {
-        const c = V.add(A.wrist, V.mul(A.f, 1.1));
-        for (let i = 0; i < 3 + (S >> 1); i++) ids.push(mk(i < 1 ? T.rod : blade, V.add(c, V.mul(A.f, 1.5 + i * 1.2)), frameQuat(A.f, back)));
-      } else if (A.gun) {
-        const c = V.add(A.wrist, V.mul(A.f, 1.1));
-        for (let i = 0; i < Math.min(4, 2 + (S >> 1)); i++) ids.push(mk(i < 2 ? T.rod : blade, V.add(c, V.mul(A.f, 1.5 + i * 1.2)), frameQuat(A.f, back)));
+      const r = V.mul(right, s), c = V.add(sh[s], V.mul(r, 0.4));
+      if (hinge) put(ids, hinge, at(Cc, 1.6, 0, s * 1.7 * wsc), Q(up, back));
+      put(ids, ball(frame), sh[s], I);
+      if (pod === 'drum') {
+        for (let i = 0; i < 2; i++) put(ids, take('round', 2, 2, 3, [i ? frame : arm2]), V.add(c, V.add(V.mul(r, 0.2 + i * 1.2), V.mul(up, 0.9))), Q(r, up));
+        put(ids, take('round', 2, 2, 1, [pop]), V.add(c, V.add(V.mul(r, 2.2), V.mul(up, 0.9))), Q(r, up));
+        plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(c, V.add(V.mul(r, 0.8), V.mul(up, 2.3))), up, r);
+        plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(c, V.add(V.mul(r, 0.8), V.add(V.mul(up, 1.0), V.mul(fwdC, 1.4)))), fwdC, V.mul(up, -1));
+      } else if (pod === 'block') {
+        put(ids, take('box', 3, 2, 3, [arm1]) || take('box', 2, 2, 3, [arm1]), V.add(c, V.add(V.mul(r, 0.9), V.mul(up, 1.0))), Q(up, back), { w: 2, d: 3 });
+        plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(c, V.add(V.mul(r, 1.2), V.mul(up, 2.2))), up, r);
+        plate(ids, take('slope', 2, 2, 3, [arm2]), V.add(c, V.add(V.mul(r, 0.9), V.add(V.mul(up, 1.0), V.mul(fwdC, 1.6)))), up, fwdC);
+      } else if (pod === 'shield') {
+        rings(ids, V.add(c, V.mul(r, 0.4)), r, 3, [frame, frame2, frame]);
+        for (const k of [-1.2, 0, 1.2]) plate(ids, take('slope', 2, 2, 3, [arm1]) || take('slope', 2, 3, 3, [arm1]), V.add(c, V.add(V.mul(r, 1.6), V.add(V.mul(up, k), V.mul(back, -k * 0.2)))), V.norm(V.add(up, V.mul(r, 0.3))), r);
       } else {
-        const c = V.add(V.add(A.elbow, V.mul(A.f, 1.4)), V.mul(right, s * 1.25));
-        ids.push(mk(T.plate, c, frameQuat(V.mul(right, s), A.f)));
-        ids.push(mk(T.slope, V.add(c, V.mul(right, s * 0.9)), frameQuat(V.mul(right, s), A.f)));
+        put(ids, take('round', 2, 2, 3, [frame]), V.add(c, V.add(V.mul(r, 0.5), V.mul(up, 0.8))), Q(r, up));
+        const fin = take('box', 4, 1, 1, [arm1]) || take('box', 3, 1, 1, [arm1]);
+        const fu = V.norm(V.add(up, V.mul(r, 0.25)));
+        for (const o of [-0.6, 0.6]) put(ids, fin, V.add(c, V.add(V.add(V.mul(r, 1.2), V.mul(fu, 2.6)), V.mul(back, o))), Q(r, fu), { w: 1, d: fin?.L || 4 });
       }
     }
   });
-  run('Snap on the neck joint', ids => ids.push(mk(ball, at(top, 0.55), [0, 0, 0, 1])));
-  const headC = at(top, 1.7);
-  const hb = rotY(back, headTurn - twist), hq = frameQuat(up, hb);
+  // Arms and weapon.
+  const weapon = pk(['lance', 'hammer', 'cannon', 'blade', 'shield', 'twin']);
+  const armDir = (s, roll, pit) => V.norm(V.add(V.add(V.mul(right, s * Math.sin(roll)), V.mul(up, -Math.cos(roll) * Math.cos(pit))), V.mul(back, -Math.cos(roll) * Math.sin(pit))));
+  const arms = {};
+  for (const s of [-1, 1]) {
+    const main = s === -side;
+    const u = main ? armDir(s, R(0.2, 0.5), R(0.4, 0.9)) : armDir(s, R(0.25, 0.6), R(-0.3, 0.3));
+    const el = V.add(sh[s], V.mul(u, 2.8 * sc));
+    const f = main ? armDir(s, R(0, 0.25), R(1.2, 1.6)) : armDir(s, R(0.05, 0.3), R(0.5, 1.1));
+    arms[s] = { el, wr: V.add(el, V.mul(f, 2.6 * sc)), u, f, main };
+  }
+  run('Build the upper arms', ids => {
+    for (const s of [-1, 1]) { const A = arms[s]; rod(ids, sh[s], A.el); rings(ids, V.lerp(sh[s], A.el, 0.35), A.u, 4, [frame, arm2, frame, frame2]); put(ids, ball(frame), A.el, I); }
+  });
+  run('Build the forearms and fists', ids => {
+    for (const s of [-1, 1]) {
+      const A = arms[s], q = Q(A.f, back);
+      put(ids, take('box', 2, 2, 3, [frame2]), V.lerp(A.el, A.wr, 0.25), q);
+      put(ids, take('box', 2, 2, 3, [arm1]), V.lerp(A.el, A.wr, 0.65), q);
+      plate(ids, take('slope', 2, 2, 3, [arm2]) || take('slope', 2, 1, 3, [arm2]), V.add(V.lerp(A.el, A.wr, 0.5), V.mul(right, s * 1.1)), A.f, V.mul(right, s));
+      const fist = V.add(A.wr, V.mul(A.f, 0.7));
+      put(ids, take('box', 2, 2, 3, [frame]), fist, q);
+      const fr = V.norm(V.cross(A.f, back));
+      for (const o of [-0.6, 0, 0.6]) put(ids, take('round', 1, 1, 3, [frame2]), V.add(V.add(fist, V.mul(A.f, 1.1)), V.mul(fr, o)), Q(A.f, back));
+    }
+  });
+  const pack = weapon === 'cannon' || rnd() < 0.55;
+  const packC = at(Cc, 0.7, 1.9);
+  if (pack) run('Build the backpack', ids => {
+    for (let i = 0; i < 2; i++) put(ids, take('box', 4, 2, 3, [frame]) || take('box', 2, 2, 3, [frame]), at(packC, i * 1.2 - 0.6), Q(up, back), { w: 4, d: 2 });
+    const tile = take('box', 4, 1, 1, [arm2]) || take('box', 2, 1, 1, [arm2]), tile2 = take('box', 4, 1, 1, [pop]) || tile;
+    for (let i = 0; i < 3; i++) put(ids, i % 2 ? tile2 : tile, V.add(at(packC, -0.8 + i * 0.9), V.mul(back, 1.15)), Q(back, up), { w: tile?.L || 4, d: 1 });
+    for (const s of [-1, 1]) put(ids, take('round', 2, 2, 1, [frame2]), at(packC, -1.4, 0, s * 1.0), Q(V.mul(up, -1), back));
+  });
+  run(weapon === 'shield' ? 'Add the shield' : weapon === 'cannon' ? 'Add the shoulder cannon' : 'Add the weapon', ids => {
+    const s = -side, A = arms[s], grip = V.add(A.wr, V.mul(A.f, 0.8));
+    const ax = V.norm(V.add(V.add(V.mul(up, 0.75), V.mul(fwdC, 0.35)), V.mul(right, -s * 0.35)));
+    if (weapon === 'lance' || weapon === 'hammer') {
+      rod(ids, V.add(grip, V.mul(ax, -3 * sc)), V.add(grip, V.mul(ax, (weapon === 'lance' ? 8 : 5) * sc)), frame2);
+      const end = V.add(grip, V.mul(ax, (weapon === 'lance' ? 8 : 5) * sc));
+      rings(ids, V.add(grip, V.mul(ax, 2.2 * sc)), ax, 2, [pop, arm2]);
+      if (weapon === 'lance') { const tip = deco(['spike'], [arm2, frame]); put(ids, tip || take('slope', 2, 1, 3, [arm2]), V.add(end, V.mul(ax, 0.8)), Q(ax, back)); }
+      else {
+        const a1 = V.norm(V.cross(ax, back)), a2 = V.norm(V.cross(ax, a1));
+        put(ids, take('box', 2, 2, 3, [frame2]), V.add(end, V.mul(ax, 0.6)), Q(ax, a1));
+        for (const d of [a1, V.mul(a1, -1), a2, V.mul(a2, -1), ax]) plate(ids, take('slope', 2, 2, 3, [frame2, frame]), V.add(V.add(end, V.mul(ax, 0.6)), V.mul(d, 1.2)), d, V.norm(V.cross(d, a1)).some(Math.abs) ? d : d);
+      }
+    } else if (weapon === 'cannon') {
+      const cd = V.norm(V.add(V.add(V.mul(up, 0.55), V.mul(fwdC, 0.8)), V.mul(right, s * 0.15))), base = at(packC, 1.2, 0, s * 1.6);
+      put(ids, take('box', 2, 2, 3, [arm1]), base, Q(cd, back));
+      rod(ids, V.add(base, V.mul(cd, 0.8)), V.add(base, V.mul(cd, 8 * sc)), frame);
+      rings(ids, V.add(base, V.mul(cd, 3 * sc)), cd, 2, [pop, frame2]);
+      put(ids, take('round', 2, 2, 1, [frame2]), V.add(base, V.mul(cd, 8 * sc + 0.3)), Q(cd, back));
+      const hp = at(packC, -0.8, 0.4, s * 1.8), mid = V.add(V.lerp(hp, A.wr, 0.5), [0, -1.5, 0]);
+      chain(ids, hp, mid, V.lerp(A.el, A.wr, 0.5), [frame], 0);
+    } else if (weapon === 'blade' || weapon === 'twin') {
+      const blade = b.types.find(t => t.count >= 3 && t.color.trans && t.shape === 'round' && t.L === 1 && t.h === 3) || take('round', 1, 1, 3, [arm2]);
+      for (const ss of weapon === 'twin' ? [-1, 1] : [s]) {
+        const AA = arms[ss], g = V.add(AA.wr, V.mul(AA.f, 0.8)), bd = V.norm(V.add(AA.f, V.mul(up, 0.8)));
+        rings(ids, V.add(g, V.mul(bd, 0.9)), bd, 2, [pop, frame2]);
+        for (let i = 0; i < 4 + (S >> 1); i++) put(ids, blade, V.add(g, V.mul(bd, 1.8 + i * 1.2)), Q(bd, back));
+      }
+    } else {
+      const A2 = arms[side], c = V.add(V.lerp(A2.el, A2.wr, 0.5), V.mul(right, side * 1.4));
+      const t = take('box', 6, 4, 1, [arm1]) || take('box', 4, 4, 1, [arm1]) || take('box', 4, 2, 1, [arm1]);
+      put(ids, t, c, Q(V.mul(right, side), A2.f), { w: t?.W || 4, d: t?.L || 6 });
+      plate(ids, take('slope', 2, 2, 3, [pop]), V.add(c, V.mul(right, side * 0.8)), V.mul(right, side), A2.f);
+    }
+  });
+  const hb = rotY(back, R(-0.4, 0.4)), hr = V.cross(up, hb), neck = at(Cc, 2.4);
+  const headType = pk(['visor', 'camera', 'knight', 'cyclops']);
   run('Build the head', ids => {
-    ids.push(mk(T.head, headC, hq));
-    ids.push(mk(T.cap, V.add(headC, V.mul(up, 0.95)), hq));
-    ids.push(mk(T.slope, V.add(V.add(headC, V.mul(up, 0.25)), V.mul(hb, -0.9)), frameQuat(V.mul(hb, -1), up)));
-  });
-  run('Add the eyes and horns', ids => {
-    const eye = b.decos.find(t => t.deco === 'eye' && t.count >= 2) || b.types.filter(t => t.count >= 2 && t.L === 1 && t.W === 1 && t.h <= 3 && t.color.trans)[0] || b.types.find(t => t.count >= 2 && t.L === 1 && t.W === 1 && t.h <= 1 && !t.tile);
-    const hr = V.cross(up, hb);
-    if (eye) for (const s of [-1, 1]) ids.push(mk(eye, V.add(V.add(headC, V.mul(up, 0.2)), V.add(V.mul(hb, -0.62), V.mul(hr, s * 0.4))), frameQuat(V.mul(hb, -1), up)));
-    const fins = decoOf(['fin', 'antenna', 'spike']);
-    if (fins.length) for (const s of [-1, 1]) ids.push(mk(fins[0], V.add(V.add(headC, V.mul(up, 1.4)), V.mul(hr, s * 0.8)), frameQuat(V.add(up, V.mul(hr, s * 0.7)), hb)));
-  });
-  run('Add the backpack cannons', ids => {
-    const cannons = decoOf(['pipe', 'antenna']);
-    for (const s of [-1, 1]) {
-      const c = at(waist, 2.0, 1.35, s * 0.9), d = V.norm(V.add(V.add(up, V.mul(right, s * 0.35)), V.mul(back, 0.25)));
-      ids.push(mk(T.rod, c, frameQuat(d, back)));
-      ids.push(mk(cannons.length ? cannons[0] : T.rod, V.add(c, V.mul(d, 1.3)), frameQuat(d, back)));
+    put(ids, take('round', 1, 1, 3, [frame2]), neck, Q(up, hb));
+    const hc = V.add(neck, V.mul(up, 1.1)), hq = Q(up, hb);
+    if (headType === 'camera') {
+      put(ids, take('round', 2, 2, 3, [frame]), hc, Q(hr, up));
+      put(ids, eyeT, V.add(hc, V.mul(hb, -1.1)), Q(V.mul(hb, -1), up));
+      put(ids, take('box', 2, 1, 1, [arm1]), V.add(hc, V.mul(up, 1.1)), hq, { w: 2, d: 1 });
+    } else if (headType === 'knight') {
+      put(ids, take('box', 2, 2, 3, [arm2]), hc, hq);
+      for (const o of [-0.5, 0.5]) put(ids, take('box', 1, 1, 1, [frame2]), V.add(V.add(hc, V.mul(hb, -1.05)), V.mul(hr, o)), Q(V.mul(hb, -1), up));
+      put(ids, eyeT, V.add(V.add(hc, V.mul(hb, -1.1)), V.mul(up, 0.3)), Q(V.mul(hb, -1), up));
+      const crest = deco(['spike'], [arm1, pop]); if (crest) put(ids, crest, V.add(hc, V.mul(up, 1.2)), Q(V.norm(V.add(up, V.mul(hb, 0.6))), hb));
+    } else {
+      put(ids, take('box', 2, 1, 3, [frame2]) || take('box', 2, 2, 3, [frame2]), hc, hq, { w: 2, d: 1 });
+      if (headType === 'visor') put(ids, take('box', 2, 1, 1, [pop]), V.add(hc, V.mul(hb, -0.6)), Q(V.mul(hb, -1), up), { w: 2, d: 1 });
+      put(ids, eyeT, V.add(V.add(hc, V.mul(hb, -0.75)), V.mul(up, headType === 'cyclops' ? 0.1 : -0.3)), Q(V.mul(hb, -1), up));
+      plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(hc, V.add(V.mul(up, 1.1), V.mul(hb, 0.2))), up, V.mul(hb, -1));
+    }
+    if (rnd() < 0.55) {
+      const fin = take('box', 3, 1, 1, [arm1]) || take('box', 2, 1, 1, [arm1]);
+      for (const s of [-1, 1]) { const fu = V.norm(V.add(up, V.mul(hr, s * 0.5))); put(ids, fin, V.add(V.add(hc, V.mul(hr, s * 1.1)), V.mul(fu, 1.4)), Q(V.mul(hb, 1), fu), { w: 1, d: fin?.L || 3 }); }
     }
   });
-  if (S >= 2) run('Clip on the armour plates', ids => {
-    const n = Z([0, 0, 4, 6, 8, 10, 12], S);
-    const bones = [];
-    for (const s of [-1, 1]) {
-      const L = legs[s];
-      bones.push([L.ankle, L.knee, 1.15], [L.knee, L.hip, 1.15], [arms[s].elbow, arms[s].wrist, 1.15], [shoulders[s], arms[s].elbow, 1.15]);
-    }
-    for (let i = 0; i < n; i++) {
-      const [a, c, off] = bones[i % bones.length];
-      const dir = V.norm(V.sub(c, a)), mid = V.lerp(a, c, 0.3 + 0.4 * b.rand());
-      const out = V.norm(V.cross(dir, [0, 0, 1])); const o = (i & 1 ? 1 : -1);
-      const t = slopes.length ? slopes[i % slopes.length] : T.slope;
-      ids.push(mk(t, V.add(mid, V.mul(out, o * off)), frameQuat(dir, V.mul(out, o))));
-    }
-  });
-  if (S >= 3) run('Add the finishing details', ids => {
-    const ds = decoOf(['hinge', 'conn', 'panel', 'pipe', 'gear', 'antenna', 'fin']);
-    const spots = [at(top, 0.3, -1.25, 0.9), at(top, 0.3, -1.25, -0.9), at(waist, 0.8, -1.3, 0.8), at(waist, 0.8, -1.3, -0.8), at(top, 0.9, 1.3, 0.0), legs[1].hip, legs[-1].hip];
-    for (let i = 0; i < Math.min(spots.length, S + 1); i++) if (ds.length) ids.push(mk(ds[i % ds.length], V.add(spots[i], [0, 0.0, 0]), frameQuat(up, back)));
-  });
-  return b.pieces.length >= 20;
+  b.mechStyle = { pod, weapon, headType };
+  let low = Infinity;
+  for (const p of b.pieces) if (p.world) low = Math.min(low, p.world.y - (p.h || 3) * 0.2);
+  if (isFinite(low)) for (const p of b.pieces) if (p.world) p.world.y -= low;
+  return b.pieces.length >= 30;
 }
 
 // ---- Posed creatures: monsters, dinosaurs and animals built on a real skeleton ----
