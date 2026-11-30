@@ -6,7 +6,7 @@ Type a LEGO set number: the app checks which builds the box can make (robot, mon
 - Body plans: walker robot, tank-bot, four-legged beast, crawler, blob monster.
 - Models are mirror-symmetric. Every piece sits on studs (at least half of it supported) or hangs under another piece, in step order. Slopes, tiles and Technic beams only go where nothing is built on top.
 - Real LEGO 3D shapes load from the LDraw parts library (toggle "Simple blocks" to switch off).
-- Size picker (small to huge) and "Print / PDF" for a printable instruction book.
+- Size picker (tiny to huge) and "Print / PDF" for a printable instruction book.
 - Links like `/?set=31058-1&mode=robot&seed=123` always rebuild the same model.
 
 ## Deploy on Vercel
@@ -34,3 +34,4 @@ npm run dev
 - `src/generator.js` – body plans and the brick placer
 - `src/render.js` – three.js viewer and step animation
 - `src/main.js` – UI
+- Red arrows point at where each new brick goes, like a real instruction booklet (also in the printed PDF).

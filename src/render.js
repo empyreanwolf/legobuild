@@ -112,6 +112,16 @@ function materials(color) {
 }
 const highlightEdge = new THREE.LineBasicMaterial({ color: 0xffb000 });
 
+// Instruction-booklet arrow: tip at the origin, pointing down -Y, body going up.
+const arrowMat = new THREE.MeshBasicMaterial({ color: 0xd6262b });
+const arrowGeo = (() => {
+  const head = new THREE.ConeGeometry(0.32, 0.65, 18).rotateX(Math.PI).translate(0, 0.325, 0).toNonIndexed();
+  const shaft = new THREE.CylinderGeometry(0.11, 0.11, 1.3, 12).translate(0, 0.65 + 0.65, 0).toNonIndexed();
+  [head, shaft].forEach(g => g.deleteAttribute('uv'));
+  return mergeGeometries([head, shaft]);
+})();
+const UP = new THREE.Vector3(0, 1, 0);
+
 export class Viewer {
   constructor(el) {
     this.el = el;
@@ -142,6 +152,8 @@ export class Viewer {
     this.scene.add(this.ground);
     this.model = new THREE.Group();
     this.scene.add(this.model);
+    this.arrows = new THREE.Group();
+    this.model.add(this.arrows);
     this.objs = [];
     this.anims = [];
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -241,7 +253,26 @@ export class Viewer {
     this.controls.target.copy(this.center);
     this.controls.update();
   }
+  placeArrows(n) {
+    this.arrows.clear();
+    if (!isFinite(n)) return;
+    const news = this.objs.filter(o => o.step === n).slice(0, 6);
+    for (const o of news) {
+      const p = o.piece;
+      const hang = !!p.hang;
+      // Point at the top of the new piece from above-front (or at its underside if it hangs below something).
+      const dir = new THREE.Vector3(0, hang ? -1 : 1, -0.55).normalize();
+      const target = new THREE.Vector3(p.x + p.w / 2, (hang ? p.y : p.y + p.h) * PH, p.z + p.d / 2);
+      const a = new THREE.Mesh(arrowGeo, arrowMat);
+      a.quaternion.setFromUnitVectors(UP, dir);
+      a.userData = { target, dir };
+      a.position.copy(target).addScaledVector(dir, 0.25);
+      a.renderOrder = 10;
+      this.arrows.add(a);
+    }
+  }
   showStep(n, animate = true) {
+    this.placeArrows(n);
     const now = performance.now();
     for (const o of this.objs) {
       o.group.visible = o.step <= n;
@@ -254,8 +285,9 @@ export class Viewer {
       }
     }
   }
-  showAll() { this.showStep(Infinity, false); for (const o of this.objs) o.lines.material = o.edgeMat; }
+  showAll() { this.showStep(Infinity, false); this.arrows.clear(); for (const o of this.objs) o.lines.material = o.edgeMat; }
   tick(t) {
+    if (!this.reduceMotion) for (const a of this.arrows.children) a.position.copy(a.userData.target).addScaledVector(a.userData.dir, 0.25 + 0.18 * (1 + Math.sin(t / 220)));
     this.anims = this.anims.filter(a => {
       const k = Math.min(1, Math.max(0, (t - a.start - Math.max(0, a.delay)) / 320));
       const e = 1 - Math.pow(1 - k, 3);

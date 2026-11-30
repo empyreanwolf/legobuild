@@ -162,7 +162,7 @@ function chip(p, n) {
   const d = document.createElement('div');
   d.className = 'chip';
   const img = p.img
-    ? `<img src="${p.img}" alt="${escapeHtml(p.name)}" loading="lazy" />`
+    ? `<img src="${p.img}" alt="${escapeHtml(p.name)}" />`
     : `<span class="swatch" style="background:#${p.color.rgb}"></span>`;
   d.innerHTML = `<div class="img">${img}</div><b>${n}x</b><small>${escapeHtml(shortName(p.name))}<br>${escapeHtml(p.color.name)}</small>`;
   d.title = `${p.name} (${p.num}), ${p.color.name}`;
