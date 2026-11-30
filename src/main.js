@@ -9,7 +9,7 @@ const els = {
   stepnum: $('stepnum'), steptotal: $('steptotal'), steplabel: $('steplabel'), callout: $('callout'),
   prev: $('prev'), next: $('next'), scrub: $('scrub'), partsum: $('partsum'), partlist: $('partlist'),
   reroll: $('reroll'), share: $('share'), reframe: $('reframe'), final: $('final'),
-  size: $('size'), kinds: $('kinds'), realtoggle: $('realtoggle'), loading: $('loading'), print: $('print'), printout: $('printout'),
+  size: $('size'), kinds: $('kinds'), boxes: $('boxes'), realtoggle: $('realtoggle'), loading: $('loading'), print: $('print'), printout: $('printout'),
   keydlg: $('keydlg'), keyform: $('keyform'), keyinput: $('keyinput'),
 };
 
@@ -25,6 +25,68 @@ const store = {
 function normalize(raw) {
   const s = String(raw || '').trim().replace(/\s+/g, '');
   return s && !/-\d+$/.test(s) ? `${s}-1` : s;
+}
+
+// "31058, 10696 + 60337" -> ['31058-1', '10696-1', '60337-1']
+function parseSets(raw) {
+  return [...new Set(String(raw || '').split(/[,+;\s]+/).map(normalize).filter(Boolean))];
+}
+
+// Load every box and pour all their bricks into one pile.
+async function loadSets(list) {
+  const datas = [];
+  for (const num of list) {
+    setStatus(list.length > 1 ? `Looking up set ${num} (${datas.length + 1} of ${list.length})…` : `Looking up set ${num}…`);
+    datas.push(await fetchSet(num));
+  }
+  const pile = new Map();
+  for (const d of datas) for (const p of d.parts) {
+    const k = `${p.num}|${p.color.id}`;
+    const have = pile.get(k);
+    if (have) have.qty += p.qty; else pile.set(k, { ...p });
+  }
+  return {
+    sets: datas.map(d => d.set),
+    set: { num: datas.map(d => d.set.num).join(' + '), name: datas.map(d => d.set.name).join(' + ') },
+    parts: [...pile.values()],
+  };
+}
+
+function setsLabel() {
+  return state.data.sets.map(x => `${x.name} (${x.num})`).join(' + ');
+}
+
+function renderBoxes() {
+  els.boxes.hidden = false;
+  const chips = state.data.sets.map(x => {
+    const c = document.createElement('span');
+    c.className = 'box';
+    c.innerHTML = `${x.img ? `<img src="${x.img}" alt="">` : ''}<span><b>${escapeHtml(x.num)}</b> ${escapeHtml(x.name)}</span>`;
+    if (state.data.sets.length > 1) {
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'box-x';
+      rm.setAttribute('aria-label', `Remove set ${x.num}`);
+      rm.textContent = '×';
+      rm.onclick = () => {
+        const left = state.sets.filter(n => n !== x.num);
+        els.setnum.value = left.join(', ');
+        run({ sets: left, mode: state.mode });
+      };
+      c.append(rm);
+    }
+    return c;
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'box-add';
+  add.textContent = '+ Add another box';
+  add.onclick = () => {
+    els.setnum.value = state.sets.join(', ') + ', ';
+    els.setnum.focus();
+    setStatus('Type the next set number after the comma, then tap Build.');
+  };
+  els.boxes.replaceChildren(...chips, add);
 }
 
 function setStatus(msg, err = false) {
@@ -70,21 +132,23 @@ function ensureViewer() {
   return viewer;
 }
 
-async function run({ setNum, mode, seed, size }) {
-  state.mode = mode; state.setNum = setNum; state.size = size ?? els.size.value;
+async function run({ sets, mode, seed, size }) {
+  const setNum = sets.join(',');
+  state.mode = mode; state.sets = sets; state.setNum = setNum; state.size = size ?? els.size.value;
   state.seed = seed ?? Math.floor(Math.random() * 1e9);
   els.build.disabled = true;
   try {
-    if (!state.data || state.data.set.num !== setNum) {
-      setStatus(`Looking up set ${setNum}…`);
-      state.data = await fetchSet(setNum);
+    if (!state.data || state.loadedKey !== setNum) {
+      state.data = await loadSets(sets);
+      state.loadedKey = setNum;
       state.kinds = analyze(state.data.parts);
     }
+    renderBoxes();
     renderKinds();
     setStatus('Snapping bricks together…');
     await new Promise(r => setTimeout(r, 20));
     const build = generate(state.data.parts, { seed: state.seed, mode, size: state.size });
-    if (!build.pieces.length) throw new Error("This set doesn't have enough regular bricks to build with. Try a different set.");
+    if (!build.pieces.length) throw new Error("Not enough regular bricks to build with. Try adding another box.");
     state.build = build;
     setStatus('');
     show();
@@ -104,7 +168,7 @@ function renderKinds() {
   surprise.className = 'kind surprise';
   surprise.innerHTML = '<span>Surprise me</span><small>Any good match</small>';
   surprise.setAttribute('aria-pressed', String(state.mode === 'surprise'));
-  surprise.onclick = () => run({ setNum: state.setNum, mode: 'surprise' });
+  surprise.onclick = () => run({ sets: state.sets, mode: 'surprise' });
   const chips = state.kinds.map(k => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -113,21 +177,21 @@ function renderKinds() {
     b.title = k.why;
     b.setAttribute('aria-pressed', String(state.mode === k.kind));
     b.innerHTML = `<span>${k.label}</span><small><span class="meter">${[1, 2, 3].map(i => `<i class="${k.score >= i ? 'on' : ''}"></i>`).join('')}</span>${k.score ? LEVEL[k.score] : escapeHtml(k.why)}</small>`;
-    b.onclick = () => run({ setNum: state.setNum, mode: k.kind });
+    b.onclick = () => run({ sets: state.sets, mode: k.kind });
     return b;
   });
   els.kinds.replaceChildren(surprise, ...chips);
 }
 
 function show() {
-  const b = state.build, s = state.data.set;
+  const b = state.build;
   els.empty.hidden = true;
   els.panel.hidden = false;
   els.title.hidden = false;
   els.viewtools.hidden = false;
   els.name.textContent = b.name;
   const total = state.data.parts.reduce((n, p) => n + p.qty, 0);
-  els.meta.textContent = `${b.planLabel} made from ${s.name} (${s.num}), using ${b.pieces.length} of ${total} pieces`;
+  els.meta.textContent = `${b.planLabel} made from ${setsLabel()}, using ${b.pieces.length} of ${total} pieces`;
   const v = ensureViewer();
   v.resize();
   v.load(b);
@@ -221,12 +285,12 @@ els.form.addEventListener('submit', e => {
     els.setnum.focus();
     return;
   }
-  const n = normalize(raw);
-  if (!n) return;
-  els.setnum.value = n;
-  run({ setNum: n, mode: state.setNum === n ? state.mode : 'surprise' });
+  const sets = parseSets(raw);
+  if (!sets.length) return;
+  els.setnum.value = sets.join(', ');
+  run({ sets, mode: state.setNum === sets.join(',') ? state.mode : (state.mode || 'surprise') });
 });
-els.reroll.addEventListener('click', () => run({ setNum: state.setNum, mode: state.mode }));
+els.reroll.addEventListener('click', () => run({ sets: state.sets, mode: state.mode }));
 els.realtoggle.addEventListener('click', () => {
   state.real = !state.real;
   store.set('btb:real', state.real ? 'on' : 'off');
@@ -235,7 +299,7 @@ els.realtoggle.addEventListener('click', () => {
 els.print.addEventListener('click', printBook);
 
 async function printBook() {
-  const b = state.build, s = state.data.set;
+  const b = state.build;
   els.print.disabled = true; els.print.textContent = 'Preparing…';
   try {
     if (state.real && state.realReady) await state.realReady;
@@ -247,7 +311,7 @@ async function printBook() {
     els.printout.innerHTML = `
       <section class="p-cover">
         <h1>${escapeHtml(b.name)}</h1>
-        <p>${escapeHtml(b.planLabel)} made from ${escapeHtml(s.name)} (${escapeHtml(s.num)}). ${b.pieces.length} pieces, ${b.steps.length} steps.</p>
+        <p>${escapeHtml(b.planLabel)} made from ${escapeHtml(setsLabel())}. ${b.pieces.length} pieces, ${b.steps.length} steps.</p>
         <img class="hero" src="${final}" alt="Finished model">
         <div class="p-parts">${all.map(({ p, n }) => `<div class="p-chip">${p.img ? `<img src="${p.img}" alt="">` : ''}<b>${n}x</b>${escapeHtml(p.color.name)}</div>`).join('')}</div>
       </section>
@@ -290,7 +354,7 @@ document.addEventListener('keydown', e => {
 const q = new URLSearchParams(location.search);
 if (q.get('set')) {
   const mode = q.get('mode') || 'surprise';
-  els.setnum.value = q.get('set');
+  els.setnum.value = parseSets(q.get('set')).join(', ');
   if (q.get('size')) els.size.value = q.get('size');
-  run({ setNum: normalize(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined, size: q.get('size') || 'auto' });
+  run({ sets: parseSets(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined, size: q.get('size') || 'auto' });
 }

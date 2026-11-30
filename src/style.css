@@ -173,3 +173,16 @@ dialog input { width: 100%; padding: 10px 12px; border: 2px solid var(--line); b
 .kind:disabled { opacity: 0.45; cursor: not-allowed; }
 .kind.surprise { background: var(--brick); }
 .kind.surprise[aria-pressed="true"] { background: var(--ink); }
+
+.boxes { flex: 1 1 100%; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.box { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; border: 2px solid var(--line); border-radius: var(--r-sm); background: #f3f7fa; font-size: 0.85rem; max-width: 320px; }
+.box img { width: 40px; height: 30px; object-fit: contain; mix-blend-mode: multiply; }
+.box span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box-x { border: 0; background: none; font-size: 1.2rem; line-height: 1; padding: 2px 6px; cursor: pointer; color: var(--muted); }
+.box-x:hover { color: var(--signal); }
+.box-add { padding: 7px 12px; border: 2px dashed var(--line); border-radius: var(--r-sm); background: transparent; font-weight: 700; cursor: pointer; }
+
+@media (max-width: 860px) {
+  .controls { flex: 1 1 100%; }
+  .boxes .box { max-width: 100%; }
+}

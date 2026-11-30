@@ -7,6 +7,7 @@ Type a LEGO set number: the app checks which builds the box can make (robot, mon
 - Models are mirror-symmetric. Every piece sits on studs (at least half of it supported) or hangs under another piece, in step order. Slopes, tiles and Technic beams only go where nothing is built on top.
 - Real LEGO 3D shapes load from the LDraw parts library (toggle "Simple blocks" to switch off).
 - Size picker (tiny to huge) and "Print / PDF" for a printable instruction book.
+- Combine boxes: type several set numbers (`31058, 10696`) and all their bricks go into one pile. Remove a box with ×, or tap "+ Add another box".
 - Links like `/?set=31058-1&mode=robot&seed=123` always rebuild the same model.
 
 ## Deploy on Vercel
