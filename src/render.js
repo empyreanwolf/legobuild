@@ -60,6 +60,16 @@ function technicBent(sLen, tLen) {
   const b = beamFrom(tLen); b.rotateZ((53.5 * Math.PI) / 180);
   return mergeClean([a, b]);
 }
+// Angled axle-pin connector: hub in this layer, pin toward the beam (sgn), axle tilted up off the outward direction.
+function technicAngled(angle, sgn) {
+  const hub = new THREE.CylinderGeometry(0.34, 0.34, 0.9, 16).rotateX(Math.PI / 2);
+  const pin = new THREE.CylinderGeometry(0.22, 0.22, 0.9, 14).rotateX(Math.PI / 2).translate(0, 0, sgn * 0.8);
+  const dev = ((180 - angle) * Math.PI) / 180, L = 1.7;
+  const dir = new THREE.Vector3(0, Math.sin(dev), -sgn * Math.cos(dev)).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+  const arms = [new THREE.BoxGeometry(0.42, 0.14, L), new THREE.BoxGeometry(0.14, 0.42, L)].map(g => { g = g.toNonIndexed(); g.translate(0, 0, L / 2 + 0.2); g.applyQuaternion(q); return g; });
+  return mergeClean([hub, pin, ...arms]);
+}
 // Gear: teeth around the pitch circle (radius = teeth / 16 studs), with an axle hole.
 function technicGear(teeth) {
   const r = teeth / 16, ro = r + 0.07, ri = Math.max(0.2, r - 0.09), s = new THREE.Shape();
@@ -80,7 +90,7 @@ function technicGear(teeth) {
 const cache = new Map();
 // Returns { body, full } geometries centred on the piece's footprint.
 function pieceGeometry(p) {
-  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L, p.rotY, p.R, p.ax, p.ay, p.dx, p.dy, p.s, p.t, p.teeth].join('|');
+  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L, p.rotY, p.R, p.ax, p.ay, p.dx, p.dy, p.s, p.t, p.teeth, p.angle, p.sgn].join('|');
   if (cache.has(key)) return cache.get(key);
   const H = p.h * PH - GAP;
   let body, extra = [];
@@ -89,6 +99,8 @@ function pieceGeometry(p) {
     body = technicL(p.ax, p.ay, p.dx, p.dy);
   } else if (p.shape === 'tbent') {
     body = technicBent(p.s, p.t);
+  } else if (p.shape === 'tang') {
+    body = technicAngled(p.angle, p.sgn);
   } else if (p.shape === 'tgear') {
     body = technicGear(p.teeth);
   } else if (p.shape === 'tbeam') {
@@ -289,6 +301,7 @@ export class Viewer {
         if (p.shape === 'tgear') { const r = p.teeth / 16 + 0.1; x0 = gp.x - r; x1 = gp.x + r; y0 = gp.y - r; y1 = gp.y + r; }
         if (p.shape === 'tL') { x0 = gp.x - 0.5 - (p.dx < 0 ? p.ax - 1 : 0); x1 = gp.x + 0.5 + (p.dx > 0 ? p.ax - 1 : 0); y0 = gp.y - 0.5 - (p.dy < 0 ? p.ay - 1 : 0); y1 = gp.y + 0.5 + (p.dy > 0 ? p.ay - 1 : 0); }
         if (p.shape === 'tbent') { const a = (53.5 * Math.PI) / 180; x0 = gp.x - p.s + 0.5; x1 = gp.x + (p.t - 1) * Math.cos(a) + 0.5; y0 = gp.y - 0.5; y1 = gp.y + (p.t - 1) * Math.sin(a) + 0.5; }
+        if (p.shape === 'tang') y1 += 2;
         box.expandByPoint(new THREE.Vector3(x0, y0, p.z));
         box.expandByPoint(new THREE.Vector3(x1, y1, p.z + 1));
       } else {

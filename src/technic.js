@@ -111,8 +111,11 @@ export function technicStock(parts) {
     .map(p => ({ ...mk(p), teeth: +p.name.match(/Gear (\d+) Tooth/i)[1] }));
   const axles = parts.filter(p => /^Technic Axle \d+( Notched)?$/i.test(p.name))
     .map(p => ({ num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color, key: `${p.num}|${p.color.id}`, count: p.qty, len: +p.name.match(/Axle (\d+)/i)[1] }));
+  // Angled connectors: "Technic Axle and Pin Connector Angled #4 - 135°" -> pin on one end, axle angled off it.
+  const angled = parts.filter(p => /Connector Angled/i.test(p.name))
+    .map(p => { const m = p.name.match(/([\d.]+)°/); return { ...mk(p), angle: m ? +m[1] : 90 }; });
   return {
-    inv, beams, pins, wheels, axles, lbeams, bents, gears,
+    inv, beams, pins, wheels, axles, lbeams, bents, gears, angled,
     beamCount: beams.reduce((n, t) => n + t.count, 0),
     pinCount: pins.reduce((n, t) => n + t.count, 0),
     wheelCount: Math.max(wheels.filter(d => /tyre|tire/i.test(d.name)).reduce((n, d) => n + d.count, 0), 0) || wheels.reduce((n, d) => n + d.count, 0),
@@ -452,6 +455,38 @@ function buildTechnic(st, kind, S, seed) {
         steps.push({ label: 'Push in pins for the bent beams', pieces: pinIdx });
         steps.push({ label: kind === 'spaceship' ? 'Add the angled fins' : 'Add the angled tail', pieces: idxs });
       }
+    }
+  }
+
+  // Angled connectors: pin end in a top-edge beam hole on the outer layers, axle end angled up (horns, antennae, ears).
+  if (st.angled.length && layers >= 3 && S >= 1) {
+    const ang = st.angled.map(t => ({ ...t }));
+    const zs = [coreLo - 1, coreHi + 1].filter(z => z >= 0 && z < layers);
+    if (zs.length === 2) {
+      const tops = [];
+      for (let cx = 0; cx < W; cx++) for (let cy = H - 1; cy >= 0; cy--) {
+        if (occ.has(key(cx, cy, zs[0] < mid ? zs[0] + 1 : zs[0] - 1))) { tops.push([cx, cy]); break; }
+      }
+      tops.sort((a, b) => b[1] - a[1] || Math.abs(a[0] - W / 2) - Math.abs(b[0] - W / 2));
+      const idxs = [];
+      let pairs = Math.min(S >= 3 ? 3 : 2, 3);
+      for (const [cx, cy] of tops) {
+        if (pairs <= 0) break;
+        const ok = zs.every(z => {
+          const nz = z < mid ? z + 1 : z - 1;
+          return occ.has(key(cx, cy, nz)) && !occ.has(key(cx, cy, z)) && !occ.has(key(cx, cy + 1, nz)) &&
+            !pieces.some(q => q.shape === 'tpin' && q.x === cx && q.y === cy && q.z === Math.max(z, nz));
+        });
+        const t = ang.slice().sort((a, b) => b.count - a.count).find(a => a.count >= 2);
+        if (!ok || !t) continue;
+        t.count -= 2; pairs--;
+        for (const z of zs) {
+          const nz = z < mid ? z + 1 : z - 1;
+          pieces.push({ tech: true, shape: 'tang', num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, x: cx, y: cy, z, w: 1, h: 1, d: 1, angle: t.angle, sgn: nz > z ? 1 : -1, studs: false });
+          occ.set(key(cx, cy, z), pieces.length - 1); idxs.push(pieces.length - 1);
+        }
+      }
+      if (idxs.length) steps.push({ label: 'Click in the angled connectors', pieces: idxs });
     }
   }
 
