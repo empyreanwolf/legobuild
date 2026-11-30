@@ -446,50 +446,56 @@ function mech(b, S) {
   const get = (id, ...a) => { const t = pick(...a); if (!t) throw new Error('mech:' + id); return t; };
   try {
     T = {
-      foot: get('foot', 'box', 3, 2, 1, frame), toe: get('toe', 'box', 2, 1, 1, acc),
-      rod: get('rod', 'round', 1, 1, 3, frame), ring: get('ring', 'round', 1, 1, 1, shell, frame),
-      thigh: get('thigh', 'round', 1, 1, 3, shell),
-      hipA: get('hipA', 'box', 2, 1, 1, shell), hipC: get('hipC', 'box', 1, 1, 1, shell), pelvis: get('pelvis', 'box', 3, 1, 3, shell),
+      foot: get('foot', 'box', 3, 2, 1, frame), toe: get('toe', 'slope', 2, 1, 3, acc, shell),
+      rod: get('rod', 'round', 1, 1, 3, frame), ring: get('ring', 'round', 1, 1, 1, shell, frame), thigh: get('thigh', 'round', 1, 1, 3, shell),
+      link: get('link', 'box', 2, 1, 1, frame), hipA: get('hipA', 'box', 3, 2, 1, shell), hipC: get('hipC', 'box', 1, 1, 1, shell),
+      thr: get('thr', 'round', 2, 2, 3, frame), pelvis: get('pelvis', 'box', 3, 1, 3, shell),
       chest: get('chest', 'box', 2, 2, 3, body), chestC: get('chestC', 'box', 1, 2, 3, body), vent: get('vent', 'box', 3, 1, 1, acc),
-      yoke: get('yoke', 'box', 3, 2, 1, shell), yokeC: get('yc', 'box', 2, 1, 1, frame), pad: get('pad', 'round', 2, 2, 3, shell),
+      yoke: get('yoke', 'box', 3, 2, 1, shell), yokeC: get('yc', 'box', 3, 2, 1, frame), plate: get('plate', 'slope', 2, 2, 3, shell),
       head: get('head', 'box', 2, 1, 3, frame), helmet: get('helmet', 'box', 3, 2, 1, shell), shield: get('shield', 'box', 2, 2, 3, acc),
     };
   } catch (e) { return false; }
   const blade = b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.W === 1 && t.h === 3 && t.color.trans) || T.rod;
   const seg = [1, 1, 2, 2, 3, 3, 4][S], chestLayers = [1, 1, 2, 2, 2, 3, 3][S];
   const mx = (x, w) => M - x - w;
-  const both = (t, x, y, z, w, d, ids) => { ids.push(b.put(t, x, y, z, w, d)); if (mx(x, w) !== x) ids.push(b.put(t, mx(x, w), y, z, w, d)); };
+  const both = (t, x, y, z, w, d, ids, ex = {}, exR = ex) => { ids.push(b.put(t, x, y, z, w, d, ex)); if (mx(x, w) !== x) ids.push(b.put(t, mx(x, w), y, z, w, d, exR)); };
   const run = (label, fn) => { b.step(label); const ids = []; fn(ids); if (ids.length) b.addToStep(ids); };
 
-  let y = 0;
-  run('Build the feet', ids => { both(T.foot, 0, 0, -1, 3, 2, ids); both(T.toe, 0, 0, -2, 2, 1, ids); });
-  y = 1;
-  run('Snap on the ankle joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
-  run('Build the shins', ids => { for (let i = 0; i < seg; i++) { both(T.rod, 1, y, 0, 1, 1, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 0, 1, 1, ids); y += 1; } } });
+  // Legs: the shin sits one stud behind the thigh, so the knees bend forward like a crouch.
+  run('Build the feet', ids => { both(T.foot, 0, 0, 0, 3, 2, ids); });
+  run('Add the angled toe caps', ids => { both(T.toe, 0, 1, 0, 1, 2, ids, { facing: 0 }); both(T.toe, 2, 1, 0, 1, 2, ids, { facing: 0 }); });
+  let y = 1;
+  run('Snap on the ankle joints', ids => { both(ball, 1, y, 1, 1, 1, ids); y += 2; });
+  run('Build the shins', ids => { for (let i = 0; i < seg; i++) { both(T.rod, 1, y, 1, 1, 1, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 1, 1, 1, ids); y += 1; } } });
+  run('Add the knee links', ids => { both(T.link, 1, y, 0, 1, 2, ids); y += 1; });
   run('Snap on the knee joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
   run('Build the thighs', ids => { for (let i = 0; i < seg; i++) { both(T.thigh, 1, y, 0, 1, 1, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 0, 1, 1, ids); y += 1; } } });
   run('Snap on the hip joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
-  run('Build the hips', ids => { both(T.hipA, 1, y, 0, 2, 1, ids); ids.push(b.put(T.hipC, 3, y, 0, 1, 1)); y += 1; ids.push(b.put(T.pelvis, 2, y, 0, 3, 1)); y += 3; });
+  run('Build the hips', ids => { both(T.hipA, 0, y, 0, 3, 2, ids); ids.push(b.put(T.hipC, 3, y, 0, 1, 1)); y += 1; });
+  const hipTop = y;
+  run('Add the hip thrusters', ids => both(T.thr, 0, hipTop, 0, 2, 2, ids));
+  run('Build the pelvis', ids => { ids.push(b.put(T.pelvis, 2, y, 0, 3, 1)); y += 3; });
   run('Build the ball-joint spine', ids => { ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; ids.push(b.put(T.rod, 3, y, 0, 1, 1)); y += 3; ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; });
   run('Build the chest', ids => { for (let i = 0; i < chestLayers; i++) { both(T.chest, 1, y, 0, 2, 2, ids); ids.push(b.put(T.chestC, 3, y, 0, 1, 2)); y += 3; } ids.push(b.put(T.vent, 2, y, 0, 3, 1)); y += 1; });
   const yokeY = y;
-  run('Add the shoulder plates', ids => { both(T.yoke, 0, y, 0, 3, 2, ids); ids.push(b.put(T.yokeC, 3, y, 0, 1, 2)); y += 1; });
-  run('Add the round shoulder armour', ids => both(T.pad, 0, y, 0, 2, 2, ids));
+  run('Add the shoulder plates', ids => { both(T.yoke, -1, y, 0, 3, 2, ids); ids.push(b.put(T.yokeC, 2, y, 0, 3, 2)); y += 1; });
+  run('Add the angled shoulder armour', ids => { ids.push(b.put(T.plate, -1, y, 0, 2, 2, { facing: 3 })); ids.push(b.put(T.plate, 6, y, 0, 2, 2, { facing: 1 })); });
+  // Arms: upper arm hangs straight, then the elbow links forward and the forearm hangs one stud in front.
   let ay = yokeY - 3;
-  run('Hang the upper arms', ids => { const n = Math.max(2, seg + 1); for (let i = 0; i < n; i++) { both(T.rod, 0, ay, 0, 1, 1, ids); ay -= 3; } });
-  run('Snap on the elbow joints', ids => { both(ball, 0, ay - 1, 0, 1, 1, ids); ay -= 2; });
+  run('Hang the upper arms', ids => { const n = Math.max(1, seg); for (let i = 0; i < n; i++) { both(T.rod, -1, ay, 0, 1, 1, ids); ay -= 3; } });
+  run('Snap on the elbow links', ids => { both(T.link, -1, ay - 1, -1, 1, 2, ids); ay -= 1; });
   run('Add the forearm shield and the sword hand', ids => {
-    ids.push(b.put(T.shield, -1, ay - 2, 0, 2, 2));
-    ids.push(b.put(T.rod, 6, ay - 3, 0, 1, 1));
-    ids.push(b.put(blade, 6, ay - 6, 0, 1, 1));
+    ids.push(b.put(T.shield, -2, ay - 3, -1, 2, 2));
+    ids.push(b.put(T.rod, 7, ay - 3, -1, 1, 1));
+    ids.push(b.put(blade, 7, ay - 6, -1, 1, 1));
   });
   run('Snap on the neck joint', ids => ids.push(b.put(ball, 3, y, 0, 1, 1)));
   const headY = y + 2;
   run('Build the head', ids => { ids.push(b.put(T.head, 3, headY, 0, 1, 2)); ids.push(b.put(T.helmet, 2, headY + 3, 0, 3, 2)); });
   b.eyes(2, 5, 0, headY + 4, M);
   b.decorate(['fin', 'antenna', 'spike'], { x0: 2, x1: 5, z0: 0, z1: 2 }, 2, 'Add the head fins', { mirror: M });
-  b.decorate(['gem'], { x0: -1, x1: 1, z0: 0, z1: 2 }, 1, 'Add the shield gem');
-  b.decorate(['pipe', 'antenna'], { x0: 0, x1: 7, z0: 0, z1: 2 }, 2, 'Add the backpack cannons', { mirror: M });
+  b.decorate(['gem'], { x0: -2, x1: 0, z0: -1, z1: 1 }, 1, 'Add the shield gem');
+  b.decorate(['pipe', 'antenna'], { x0: -1, x1: 8, z0: 0, z1: 2 }, 2, 'Add the backpack cannons', { mirror: M });
   return b.pieces.length >= 12;
 }
 
