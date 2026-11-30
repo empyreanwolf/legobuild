@@ -1996,12 +1996,33 @@ function brickInsect(b, S) {
 
 // ---- Blasters: six kinds, barrel pointing to -z, standing on the grip ----
 const BLASTERS = ['pistol', 'rifle', 'ray', 'rocket', 'minigun', 'plasma'];
+// Drop world-placed pieces that ended up floating apart from the main body (happens when a set lacks the sizes a layout wants).
+function pruneIslands(b, tol = 0.5) {
+  const ps = b.pieces, idx = [];
+  ps.forEach((p, i) => { if (p.world) idx.push(i); });
+  if (idx.length < 4) return;
+  const par = new Map(idx.map(i => [i, i])), fd = i => { while (par.get(i) !== i) { par.set(i, par.get(par.get(i))); i = par.get(i); } return i; };
+  for (let a = 0; a < idx.length; a++) for (let c = a + 1; c < idx.length; c++) {
+    const A = ps[idx[a]], B = ps[idx[c]], ea = A.ext || { x: 0.6, y: 0.6, z: 0.6 }, eb = B.ext || { x: 0.6, y: 0.6, z: 0.6 };
+    if (Math.abs(A.world.x - B.world.x) <= ea.x + eb.x + tol && Math.abs(A.world.y - B.world.y) <= ea.y + eb.y + tol && Math.abs(A.world.z - B.world.z) <= ea.z + eb.z + tol) par.set(fd(idx[a]), fd(idx[c]));
+  }
+  const size = new Map(); for (const i of idx) { const r = fd(i); size.set(r, (size.get(r) || 0) + 1); }
+  let best = null; for (const [r, n] of size) if (!best || n > size.get(best)) best = r;
+  const keep = new Set(idx.filter(i => fd(i) === best));
+  const map = new Map(); const out = [];
+  ps.forEach((p, i) => { if (!p.world || keep.has(i)) { map.set(i, out.length); out.push(p); } });
+  if (out.length === ps.length) return;
+  b.pieces.length = 0; out.forEach(p => b.pieces.push(p));
+  for (const st of b.steps) st.pieces = st.pieces.filter(i => map.has(i)).map(i => map.get(i));
+  b.steps = b.steps.filter(st => st.pieces.length);
+}
+
 function brickBlaster(b, S) {
   const k = wkit(b), { K, blk, slp, rod, cyl, tile, run, put, rnd, R, pk, glow, P, Q, greys, take, uniq } = k;
   const sp = globalThis.__blaster && BLASTERS.includes(globalThis.__blaster) ? globalThis.__blaster : BLASTERS[(Math.imul(CSEED ^ 0x3b9d, 0x85ebca6b) >>> 6) % BLASTERS.length];
   const body = P.primary, trim = P.secondary || body, acc = P.accent || trim, dark = greys.find(c => /Black|Dark/.test(c.name)) || P.joint || trim, steel = greys.find(c => /Gray|Grey/.test(c.name)) || trim;
   const ZQ = Q([0, 0, 1], [0, 1, 0]);
-  const zc = (ids, col, d, h, x, y, z) => put(ids, take('round', d, d, h, [col]), [x, y, z], ZQ);
+  const zc = (ids, col, d, h, x, y, z) => put(ids, take('round', d, d, h, [col]) || take('box', d, d, h, [col]) || take('round', 1, 1, h, [col]) || take('box', 1, 1, h, [col]), [x, y, z], ZQ);
   const zrings = (ids, cols, d, x, y, z0, n, step = 0.42) => { for (let i = 0; i < n; i++) zc(ids, cols[i % cols.length], d, 1, x, y, z0 + i * step); };
   const zrod = (ids, col, x, y, z0, z1) => rod(ids, [x, y, z0], [x, y, z1], col);
   const grip = (ids, z, courses, col = dark, w = 2) => { for (let c = 0; c < courses; c++) blk(ids, [c % 2 ? trim : col], w, 2, 3, [0, (c + 0.5) * 1.2, z + c * 0.18]); return courses * 1.2; };
@@ -2121,6 +2142,7 @@ function brickBlaster(b, S) {
   });
   b.species = 'b_' + sp;
   b.noFinish = true;
+  pruneIslands(b);
   return b.pieces.length >= 20;
 }
 
