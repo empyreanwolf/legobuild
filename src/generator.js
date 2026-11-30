@@ -442,6 +442,8 @@ function tank(b, S) {
   const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: 1, z1: 1 + Math.min(3, bl - 2), y0: torsoTop, y1: torsoTop + [2, 3, 3, 6, 6][S], mirror: M, caps: true, colors: [P.primary, P.secondary], cx, cz: 1 });
   b.eyes(hx, hx + hw, 1, headTop, M);
   b.decorate(['antenna', 'dish', 'rotor', 'gem'], { x0: hx, x1: hx + hw, z0: 1, z1: bl }, 2, 'Add the antennas', { mirror: M });
+  b.decorate(['pad'], { x0: 0, x1: bw, z0: 0, z1: bl }, [2, 4, 6, 8, 10][S], 'Add the track pads', { mirror: M });
+  b.decorate(['pipe', 'panel'], { x0: 1, x1: bw - 1, z0: 1, z1: bl - 1 }, 2, 'Add the cannon pipes', { mirror: M });
   return true;
 }
 
@@ -554,6 +556,7 @@ function car(b, S) {
   for (let z = hood; z < L - trunk; z++) top = Math.max(top, b.topAt(0, z));
   b.fill({ label: 'Put on the roof', x0: 0, x1: W, z0: hood, z1: L - trunk, y0: top, y1: top + 1, maxLayers: 1, mirror: M, overhang: true, anyTop: true, colors: [P.primary, P.secondary], cx });
   b.decorate(['fin', 'antenna'], { x0: 0, x1: W, z0: L - trunk, z1: L }, 2, 'Add the spoiler', { mirror: M });
+  b.decorate(['panel', 'pipe'], { x0: 0, x1: W, z0: 0, z1: hood }, 2, 'Add the bonnet panels', { mirror: M });
   return cab > lower;
 }
 
@@ -740,6 +743,7 @@ function plane(b, S) {
   const [fx, fwid] = centred(fw, 2);
   b.fill({ label: 'Add the tail fin', x0: fx, x1: fx + fwid, z0: L - 2, z1: L, y0: stab, y1: stab + [3, 6, 6, 9, 9][S], mirror: M, caps: true, face: 0, colors: [P.secondary, P.primary], cx });
   b.decorate(['rotor', 'antenna'], { x0: 0, x1: fw, z0: 0, z1: 1 }, 1, 'Add the propeller');
+  b.decorate(['panel', 'hinge'], { x0: -2, x1: fw + 2, z0: 2, z1: L - 2 }, 4, 'Add the wing flaps', { mirror: M });
   return true;
 }
 
