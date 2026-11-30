@@ -33,15 +33,35 @@ function slopeBody(w, d, H) {
   return g;
 }
 
+// Technic beam: rounded ends, a hole at every stud, lying in the x/y plane with holes along z.
+function technicBeam(len) {
+  const r = 0.48, s = new THREE.Shape();
+  s.moveTo(0, -r); s.lineTo(len - 1, -r);
+  s.absarc(len - 1, 0, r, -Math.PI / 2, Math.PI / 2, false);
+  s.lineTo(0, r);
+  s.absarc(0, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+  for (let i = 0; i < len; i++) { const h = new THREE.Path(); h.absarc(i, 0, 0.24, 0, Math.PI * 2, true); s.holes.push(h); }
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.9, bevelEnabled: false, curveSegments: 10 });
+  g.translate(-(len - 1) / 2, 0, -0.45);
+  return g;
+}
+
 const cache = new Map();
 // Returns { body, full } geometries centred on the piece's footprint.
 function pieceGeometry(p) {
-  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye].join('|');
+  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L].join('|');
   if (cache.has(key)) return cache.get(key);
   const H = p.h * PH - GAP;
   let body, extra = [];
   const w = p.w - GAP * 2, d = p.d - GAP * 2;
-  if (p.shape === 'deco') {
+  if (p.shape === 'tbeam') {
+    body = technicBeam(p.L);
+    if (p.orient === 'v') body.rotateZ(Math.PI / 2);
+  } else if (p.shape === 'tpin') {
+    body = new THREE.CylinderGeometry(0.22, 0.22, 1.5, 14).rotateX(Math.PI / 2);
+  } else if (p.shape === 'twheel') {
+    body = new THREE.CylinderGeometry(1.25, 1.25, 0.9, 30).rotateX(Math.PI / 2);
+  } else if (p.shape === 'deco') {
     body = decoGeometry(p);
   } else if (p.shape === 'round') {
     body = new THREE.CylinderGeometry(w / 2, w / 2, H, 28);
@@ -191,14 +211,26 @@ export class Viewer {
       mesh.castShadow = true; mesh.receiveShadow = true;
       const lines = new THREE.LineSegments(geo.edges, m.edge);
       group.add(mesh, lines);
-      let x = p.x + p.w / 2, z = p.z + p.d / 2;
-      if (p.side) x += p.side * 0.1;
-      group.position.set(x, p.y * PH + (p.h * PH) / 2, z);
+      if (p.tech) {
+        // Technic pieces use studs on every axis; pins sit on the boundary between two layers.
+        group.position.set(p.x + p.w / 2, p.y + p.h / 2, p.shape === 'tpin' ? p.z : p.z + 0.5);
+      } else {
+        let x = p.x + p.w / 2, z = p.z + p.d / 2;
+        if (p.side) x += p.side * 0.1;
+        group.position.set(x, p.y * PH + (p.h * PH) / 2, z);
+      }
       group.userData.baseY = group.position.y;
+      group.userData.baseZ = group.position.z;
       this.model.add(group);
       this.objs.push({ group, mesh, lines, edgeMat: m.edge, step: stepOf.get(i), piece: p, block: geo });
-      box.expandByPoint(new THREE.Vector3(p.x, p.y * PH, p.z));
-      box.expandByPoint(new THREE.Vector3(p.x + p.w, (p.y + p.h) * PH, p.z + p.d));
+      if (p.tech) {
+        const hx = p.shape === 'twheel' ? 1.25 : p.w / 2, hy = p.shape === 'twheel' ? 1.25 : p.h / 2;
+        box.expandByPoint(new THREE.Vector3(group.position.x - hx, group.position.y - hy, p.z));
+        box.expandByPoint(new THREE.Vector3(group.position.x + hx, group.position.y + hy, p.z + 1));
+      } else {
+        box.expandByPoint(new THREE.Vector3(p.x, p.y * PH, p.z));
+        box.expandByPoint(new THREE.Vector3(p.x + p.w, (p.y + p.h) * PH, p.z + p.d));
+      }
     });
     // Centre on the ground
     const c = box.getCenter(new THREE.Vector3());
@@ -216,7 +248,7 @@ export class Viewer {
       for (const o of this.objs) { o.mesh.geometry = o.block.full; o.lines.geometry = o.block.edges; }
       return;
     }
-    const todo = this.objs.filter(o => !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
+    const todo = this.objs.filter(o => !o.piece.tech && !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
     const ids = [...new Set(todo.map(o => ldrawId(o.piece)))];
     let done = 0;
     onProgress?.(0, ids.length);
@@ -267,8 +299,11 @@ export class Viewer {
       const p = o.piece;
       const hang = !!p.hang;
       // Point at the top of the new piece from above-front (or at its underside if it hangs below something).
-      const dir = new THREE.Vector3(0, hang ? -1 : 1, -0.55).normalize();
-      const target = new THREE.Vector3(p.x + p.w / 2, (hang ? p.y : p.y + p.h) * PH, p.z + p.d / 2);
+      // Technic pieces are pushed on from the front, so their arrows come from the front.
+      const dir = p.tech ? new THREE.Vector3(0.3, 0.35, -1).normalize() : new THREE.Vector3(0, hang ? -1 : 1, -0.55).normalize();
+      const target = p.tech
+        ? new THREE.Vector3(o.group.position.x, o.group.userData.baseY, p.shape === 'tpin' ? p.z - 0.75 : p.z)
+        : new THREE.Vector3(p.x + p.w / 2, (hang ? p.y : p.y + p.h) * PH, p.z + p.d / 2);
       const a = new THREE.Mesh(arrowGeo, arrowMat);
       a.quaternion.setFromUnitVectors(UP, dir);
       a.userData = { target, dir };
@@ -285,8 +320,9 @@ export class Viewer {
       const isNew = o.step === n;
       o.lines.material = isNew ? highlightEdge : o.edgeMat;
       o.group.position.y = o.group.userData.baseY;
+      o.group.position.z = o.group.userData.baseZ ?? o.group.position.z;
       if (isNew && animate && !this.reduceMotion) {
-        o.group.position.y += 1.6;
+        if (o.piece.tech) o.group.position.z -= 1.6; else o.group.position.y += 1.6;
         this.anims.push({ o, start: now, delay: (o.piece.x + o.piece.z) * 6 });
       }
     }
@@ -297,7 +333,8 @@ export class Viewer {
     this.anims = this.anims.filter(a => {
       const k = Math.min(1, Math.max(0, (t - a.start - Math.max(0, a.delay)) / 320));
       const e = 1 - Math.pow(1 - k, 3);
-      a.o.group.position.y = a.o.group.userData.baseY + 1.6 * (1 - e);
+      if (a.o.piece.tech) a.o.group.position.z = a.o.group.userData.baseZ - 1.6 * (1 - e);
+      else a.o.group.position.y = a.o.group.userData.baseY + 1.6 * (1 - e);
       return k < 1;
     });
   }

@@ -199,3 +199,8 @@ dialog input { width: 100%; padding: 10px 12px; border: 2px solid var(--line); b
 .box-toggle .tick { width: 16px; height: 16px; border: 2px solid var(--line); border-radius: 4px; flex: none; background: #fff; }
 .box-toggle[aria-pressed="true"] .tick { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3 3 7-7' stroke='white' stroke-width='2.5' fill='none'/%3E%3C/svg%3E") center/12px no-repeat; }
 .box:has(.box-toggle[aria-pressed="false"]) { opacity: 0.6; border-style: dashed; }
+
+.style-seg { flex: none; display: inline-flex; border: 2px solid var(--line); border-radius: var(--r-sm); overflow: hidden; align-self: stretch; }
+.style-seg button { border: 0; background: #fff; padding: 0 14px; font-weight: 800; cursor: pointer; }
+.style-seg button + button { border-left: 2px solid var(--line); }
+.style-seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }

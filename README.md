@@ -10,6 +10,7 @@ Type a LEGO set number: the app checks which builds the box can make (robot, mon
 - My boxes: every set you add is saved in the browser. Tick boxes to put them in the pile (all their bricks are combined), untick to leave them out, × to forget one.
 - The size menu shows how many pieces each size uses for the current pile. "Fit the box" picks a size from how many usable bricks you have.
 - Opens on the finished model; tap Start building for the steps. Black and very dark parts are drawn as charcoal with light outlines so they stay readable.
+- Technic style: for piles with enough Technic beams and pins, models are built from criss-crossed layers of beams pinned together (robot, monster, animal, dinosaur, car with wheels, spaceship). Steps go "push in the pins", then "add the next layer". Technic-heavy boxes start in this style; switch with Bricks / Technic.
 - Links like `/?set=31058-1&mode=robot&seed=123` always rebuild the same model.
 
 ## Deploy on Vercel
@@ -35,6 +36,7 @@ npm run dev
 - `api/set.js` – serverless function: set number → compact parts list
 - `src/parts.js` – sorts parts into bricks, plates, tiles, slopes, beams and decorations
 - `src/generator.js` – body plans and the brick placer
+- `src/technic.js` – Technic style: beam layers and pins
 - `src/render.js` – three.js viewer and step animation
 - `src/main.js` – UI
 - Red arrows point at where each new brick goes, like a real instruction booklet (also in the printed PDF).

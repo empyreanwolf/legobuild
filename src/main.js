@@ -1,5 +1,9 @@
 import './style.css';
 import { generate, analyze } from './generator.js';
+import { generateTechnic, analyzeTechnic, technicStock } from './technic.js';
+
+// Bricks style stacks studded bricks; Technic style criss-crosses beams joined with pins.
+const makeBuild = (parts, opts) => (state.style === 'technic' ? generateTechnic : generate)(parts, opts);
 import { Viewer } from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -171,13 +175,22 @@ async function run({ sets, mode, seed, size }) {
       state.data = await loadSets(sets);
       rememberBoxes(state.data.sets);
       state.loadedKey = setNum;
-      state.kinds = analyze(state.data.parts);
+      state.kindsBricks = analyze(state.data.parts);
+      state.kindsTechnic = analyzeTechnic(state.data.parts);
+      const st = technicStock(state.data.parts);
+      const bricks = state.kindsBricks[0]?.score || 0;
+      state.techOk = state.kindsTechnic.some(k => k.score >= 2);
+      // Technic-heavy piles start in Technic style.
+      if (!state.styleChosen) state.style = state.techOk && (bricks < 2 || st.beamCount * 3 > st.inv.types.reduce((n, t) => n + t.count, 0)) ? 'technic' : 'bricks';
+      if (!state.techOk) state.style = 'bricks';
     }
+    state.kinds = state.style === 'technic' ? state.kindsTechnic : state.kindsBricks;
+    if (state.mode !== 'surprise' && !state.kinds.some(k => k.kind === mode && k.score > 0)) { mode = 'surprise'; state.mode = mode; }
     renderBoxes();
     renderKinds();
     setStatus('Snapping bricks together…');
     await new Promise(r => setTimeout(r, 20));
-    const build = generate(state.data.parts, { seed: state.seed, mode, size: state.size });
+    const build = makeBuild(state.data.parts, { seed: state.seed, mode, size: state.size });
     if (!build.pieces.length) throw new Error("Not enough regular bricks to build with. Try adding another box.");
     state.build = build;
     setStatus('');
@@ -210,7 +223,24 @@ function renderKinds() {
     b.onclick = () => run({ sets: state.sets, mode: k.kind });
     return b;
   });
-  els.kinds.replaceChildren(surprise, ...chips);
+  const extra = [];
+  if (state.techOk) {
+    const seg = document.createElement('span');
+    seg.className = 'style-seg';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Build style');
+    for (const [v, label] of [['bricks', 'Bricks'], ['technic', 'Technic']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(state.style === v));
+      b.title = v === 'technic' ? 'Beams joined with pins' : 'Bricks stacked on studs';
+      b.onclick = () => { if (state.style === v) return; state.style = v; state.styleChosen = true; run({ sets: state.sets, mode: state.mode }); };
+      seg.append(b);
+    }
+    extra.push(seg);
+  }
+  els.kinds.replaceChildren(...extra, surprise, ...chips);
 }
 
 function show() {
@@ -273,7 +303,7 @@ function updateSizeLabels() {
   const b = state.build;
   if (!b) return;
   for (const opt of els.size.options) {
-    const g = generate(state.data.parts, { seed: state.seed, mode: b.kind, size: opt.value });
+    const g = makeBuild(state.data.parts, { seed: state.seed, mode: b.kind, size: opt.value });
     const n = `${g.pieces.length} pieces`;
     opt.textContent = opt.value === 'auto' ? `Fit the box (${SIZE_NAMES[g.size]}): ${n}` : `${SIZE_NAMES[+opt.value]}: ${n}${g.size !== +opt.value ? ' (box too small)' : ''}`;
   }
@@ -327,6 +357,7 @@ function updateUrl() {
   u.searchParams.set('mode', state.mode);
   u.searchParams.set('seed', state.seed);
   if (state.size !== 'auto') u.searchParams.set('size', state.size); else u.searchParams.delete('size');
+  u.searchParams.set('style', state.style);
   history.replaceState(null, '', u);
 }
 
@@ -419,5 +450,6 @@ if (!q.get('set') && state.sets.length) setStatus(`Your pile is ready (${state.s
 if (q.get('set')) {
   const mode = q.get('mode') || 'surprise';
   if (q.get('size')) els.size.value = q.get('size');
+  if (q.get('style')) { state.style = q.get('style') === 'technic' ? 'technic' : 'bricks'; state.styleChosen = true; }
   run({ sets: parseSets(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined, size: q.get('size') || 'auto' });
 }
