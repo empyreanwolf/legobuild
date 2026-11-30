@@ -435,7 +435,7 @@ export class Viewer {
     return { shots, final };
   }
   frame() {
-    const r = this.radius * 2.7;
+    const r = this.radius * 2.4;
     this.camera.position.set(r * 0.62, this.center.y + r * 0.55, -r * 0.85); // front is -z
     this.controls.target.copy(this.center);
     this.controls.update();

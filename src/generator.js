@@ -452,14 +452,14 @@ function mech(b, S) {
       foot: get('foot', 'box', 3, 2, 1, frame), toe: get('toe', 'slope', 2, 1, 3, acc, shell),
       rod: get('rod', 'round', 1, 1, 3, frame), ring: get('ring', 'round', 1, 1, 1, shell, frame), thigh: get('thigh', 'round', 1, 1, 3, shell),
       link: get('link', 'box', 2, 1, 1, frame), hipA: get('hipA', 'box', 3, 2, 1, shell), hipC: get('hipC', 'box', 1, 1, 1, shell),
-      thr: get('thr', 'round', 2, 2, 3, frame), pelvis: get('pelvis', 'box', 3, 1, 3, shell),
+      thr: get('thr', 'round', 2, 2, 3, frame), shinA: get('shinA', 'round', 2, 2, 3, shell, frame), thighA: get('thighA', 'round', 2, 2, 3, body, shell), pelvis: get('pelvis', 'box', 3, 1, 3, shell),
       chest: get('chest', 'box', 2, 2, 3, body), chestC: get('chestC', 'box', 1, 2, 3, body), vent: get('vent', 'box', 3, 1, 1, acc),
       yoke: get('yoke', 'box', 3, 2, 1, shell), yokeC: get('yc', 'box', 3, 2, 1, frame), plate: get('plate', 'slope', 2, 2, 3, shell),
       head: get('head', 'box', 2, 1, 3, frame), helmet: get('helmet', 'box', 3, 2, 1, shell), shield: get('shield', 'box', 2, 2, 3, acc),
     };
   } catch (e) { return false; }
   const blade = b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.W === 1 && t.h === 3 && t.color.trans) || T.rod;
-  const seg = [1, 1, 2, 2, 3, 3, 4][S], chestLayers = [1, 1, 2, 2, 2, 3, 3][S];
+  const seg = [1, 1, 1, 1, 1, 2, 2][S], chestLayers = [1, 1, 2, 2, 2, 3, 3][S];
   const mx = (x, w) => M - x - w;
   const both = (t, x, y, z, w, d, ids, ex = {}, exR = ex) => { ids.push(b.put(t, x, y, z, w, d, ex)); if (mx(x, w) !== x) ids.push(b.put(t, mx(x, w), y, z, w, d, exR)); };
   const run = (label, fn) => { b.step(label); const ids = []; fn(ids); if (ids.length) b.addToStep(ids); };
@@ -469,10 +469,10 @@ function mech(b, S) {
   run('Add the angled toe caps', ids => { both(T.toe, 0, 1, 0, 1, 2, ids, { facing: 0 }); both(T.toe, 2, 1, 0, 1, 2, ids, { facing: 0 }); });
   let y = 1;
   run('Snap on the ankle joints', ids => { both(ball, 1, y, 1, 1, 1, ids); y += 2; });
-  run('Build the shins', ids => { for (let i = 0; i < seg; i++) { both(T.rod, 1, y, 1, 1, 1, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 1, 1, 1, ids); y += 1; } } });
+  run('Build the shins', ids => { for (let i = 0; i < seg; i++) { both(T.shinA, 0, y, 1, 2, 2, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 1, 1, 1, ids); y += 1; } } });
   run('Add the knee links', ids => { both(T.link, 1, y, 0, 1, 2, ids); y += 1; });
   run('Snap on the knee joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
-  run('Build the thighs', ids => { for (let i = 0; i < seg; i++) { both(T.thigh, 1, y, 0, 1, 1, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 0, 1, 1, ids); y += 1; } } });
+  run('Build the thighs', ids => { for (let i = 0; i < seg; i++) { both(T.thighA, 0, y, 0, 2, 2, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 0, 1, 1, ids); y += 1; } } });
   run('Snap on the hip joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
   run('Build the hips', ids => { both(T.hipA, 0, y, 0, 3, 2, ids); ids.push(b.put(T.hipC, 3, y, 0, 1, 1)); y += 1; });
   const hipTop = y;
