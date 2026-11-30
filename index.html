@@ -18,8 +18,8 @@
     </a>
     <form id="form" class="controls" autocomplete="off">
       <label class="field">
-        <span class="sr">Set numbers (separate with commas to combine boxes)</span>
-        <input id="setnum" name="set" inputmode="text" placeholder="Set number(s), e.g. 31058 or 31058, 10696" required />
+        <span class="sr">Add a set number (separate several with commas)</span>
+        <input id="setnum" name="set" inputmode="text" placeholder="Add a set number, e.g. 31058" />
       </label>
       <label class="field size">
         <span class="sr">Size</span>
@@ -34,7 +34,7 @@
       </label>
       <button class="btn primary" id="build" type="submit">Build</button>
     </form>
-    <div id="boxes" class="boxes" aria-label="Boxes in the pile" hidden></div>
+    <div id="boxes" class="boxes" aria-label="My boxes" hidden></div>
     <nav id="kinds" class="kinds" aria-label="What to build" hidden></nav>
   </header>
 
@@ -44,7 +44,7 @@
       <div id="empty" class="empty">
         <p class="empty-big">Type the number on your box.</p>
         <p>We look up every brick in that set, show what it can build (robot, monster, animal, car, spaceship, house or blaster) and snap one together with step-by-step instructions. Every build is different.</p>
-        <p class="hint">Try 31058, or combine boxes: 31058, 10696.</p>
+        <p class="hint">Try 31058. Every box you add is saved under My boxes, so you can mix them any time.</p>
       </div>
       <div id="status" class="status" role="status" aria-live="polite" hidden></div>
       <div id="loading" class="loading" hidden></div>
@@ -66,6 +66,12 @@
       </div>
 
       <div class="tabpane" id="pane-steps" role="tabpanel" aria-labelledby="tab-steps">
+        <div class="overview" id="overview">
+          <p class="ov-big" id="ovsize"></p>
+          <p id="ovtext">This is the finished model. Like it? Build it step by step. If not, build another one.</p>
+          <button class="btn primary wide" id="start" type="button">Start building</button>
+        </div>
+        <div id="stepview" hidden>
         <div class="stepno"><span id="stepnum">1</span><small id="steptotal">of 1</small></div>
         <p class="steplabel" id="steplabel"></p>
         <div class="callout" id="callout" aria-label="Pieces for this step"></div>
@@ -73,6 +79,7 @@
           <button class="btn" id="prev" type="button" aria-label="Previous step">Back</button>
           <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Step" />
           <button class="btn dark" id="next" type="button" aria-label="Next step">Next</button>
+        </div>
         </div>
       </div>
 

@@ -186,3 +186,16 @@ dialog input { width: 100%; padding: 10px 12px; border: 2px solid var(--line); b
   .controls { flex: 1 1 100%; }
   .boxes .box { max-width: 100%; }
 }
+
+.overview { display: grid; gap: 12px; }
+.overview p { margin: 0; line-height: 1.45; color: var(--muted); }
+.overview .ov-big { font-size: 1.6rem; font-weight: 800; color: var(--ink); line-height: 1.15; letter-spacing: -0.02em; }
+.overview .btn { padding: 14px 16px; font-size: 1.05rem; }
+
+.boxes-label { font-weight: 800; font-size: 0.9rem; margin-right: 2px; }
+.box { padding: 0; gap: 0; background: #fff; }
+.box-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border: 0; background: none; cursor: pointer; font-size: 0.85rem; text-align: left; min-width: 0; }
+.box-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box-toggle .tick { width: 16px; height: 16px; border: 2px solid var(--line); border-radius: 4px; flex: none; background: #fff; }
+.box-toggle[aria-pressed="true"] .tick { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3 3 7-7' stroke='white' stroke-width='2.5' fill='none'/%3E%3C/svg%3E") center/12px no-repeat; }
+.box:has(.box-toggle[aria-pressed="false"]) { opacity: 0.6; border-style: dashed; }

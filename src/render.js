@@ -100,12 +100,18 @@ function materials(color) {
   const key = color.id + (color.trans ? 't' : '');
   if (matCache.has(key)) return matCache.get(key);
   const c = new THREE.Color('#' + color.rgb);
+  const hsl = {}; c.getHSL(hsl);
+  // Very dark parts (black, dark grey) are drawn as charcoal with light outlines,
+  // like real instruction booklets, so their shape stays readable.
+  const dark = hsl.l < 0.22;
+  if (dark) c.setHSL(hsl.h, hsl.s * 0.15, Math.max(hsl.l, 0.09));
   const mesh = new THREE.MeshStandardMaterial({
-    color: c, roughness: 0.32, metalness: 0.02,
+    color: c, roughness: dark ? 0.55 : 0.32, metalness: 0.02,
     transparent: !!color.trans, opacity: color.trans ? 0.62 : 1,
   });
-  const hsl = {}; c.getHSL(hsl);
-  const edge = new THREE.LineBasicMaterial({ color: new THREE.Color().setHSL(hsl.h, hsl.s * 0.6, Math.max(0.04, hsl.l * 0.38)) });
+  const edge = new THREE.LineBasicMaterial({
+    color: dark ? new THREE.Color('#9aa7b4') : new THREE.Color().setHSL(hsl.h, hsl.s * 0.6, Math.max(0.04, hsl.l * 0.38)),
+  });
   const out = { mesh, edge };
   matCache.set(key, out);
   return out;

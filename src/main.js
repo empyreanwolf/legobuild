@@ -56,37 +56,65 @@ function setsLabel() {
   return state.data.sets.map(x => `${x.name} (${x.num})`).join(' + ');
 }
 
+// "My boxes": every set you add is remembered in this browser. Tap a box to put it in the pile or take it out.
+function myBoxes() { try { return JSON.parse(store.get('btb:myboxes') || '[]'); } catch { return []; } }
+function saveMyBoxes(list) { store.set('btb:myboxes', JSON.stringify(list)); }
+function rememberBoxes(sets) {
+  const list = myBoxes();
+  for (const x of sets) if (!list.some(b => b.num === x.num)) list.push({ num: x.num, name: x.name, img: x.img });
+  saveMyBoxes(list);
+}
+function setSelection(sets) { state.sets = sets; store.set('btb:selected', JSON.stringify(sets)); }
+
 function renderBoxes() {
-  els.boxes.hidden = false;
-  const chips = state.data.sets.map(x => {
+  const list = myBoxes();
+  els.boxes.hidden = !list.length;
+  if (!list.length) return;
+  const sel = new Set(state.sets || []);
+  const label = document.createElement('span');
+  label.className = 'boxes-label';
+  label.textContent = 'My boxes';
+  const chips = list.map(x => {
     const c = document.createElement('span');
     c.className = 'box';
-    c.innerHTML = `${x.img ? `<img src="${x.img}" alt="">` : ''}<span><b>${escapeHtml(x.num)}</b> ${escapeHtml(x.name)}</span>`;
-    if (state.data.sets.length > 1) {
-      const rm = document.createElement('button');
-      rm.type = 'button';
-      rm.className = 'box-x';
-      rm.setAttribute('aria-label', `Remove set ${x.num}`);
-      rm.textContent = '×';
-      rm.onclick = () => {
-        const left = state.sets.filter(n => n !== x.num);
-        els.setnum.value = left.join(', ');
-        run({ sets: left, mode: state.mode });
-      };
-      c.append(rm);
-    }
+    const on = sel.has(x.num);
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.className = 'box-toggle';
+    t.setAttribute('aria-pressed', String(on));
+    t.title = on ? 'In the pile. Tap to leave it out.' : 'Not in the pile. Tap to add it.';
+    t.innerHTML = `<i class="tick" aria-hidden="true"></i>${x.img ? `<img src="${x.img}" alt="">` : ''}<span><b>${escapeHtml(x.num)}</b> ${escapeHtml(x.name)}</span>`;
+    t.onclick = () => {
+      const next = on ? state.sets.filter(n => n !== x.num) : [...(state.sets || []), x.num];
+      if (!next.length) { setStatus('Keep at least one box in the pile.'); return; }
+      run({ sets: next, mode: state.mode });
+    };
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'box-x';
+    rm.setAttribute('aria-label', `Forget set ${x.num}`);
+    rm.title = 'Remove from My boxes';
+    rm.textContent = '×';
+    rm.onclick = () => {
+      saveMyBoxes(myBoxes().filter(b => b.num !== x.num));
+      const next = (state.sets || []).filter(n => n !== x.num);
+      setSelection(next);
+      if (on && next.length) run({ sets: next, mode: state.mode });
+      else renderBoxes();
+    };
+    c.append(t, rm);
     return c;
   });
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'box-add';
-  add.textContent = '+ Add another box';
-  add.onclick = () => {
-    els.setnum.value = state.sets.join(', ') + ', ';
-    els.setnum.focus();
-    setStatus('Type the next set number after the comma, then tap Build.');
-  };
-  els.boxes.replaceChildren(...chips, add);
+  const extra = [];
+  if (list.length > 1 && list.some(x => !sel.has(x.num))) {
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.className = 'box-add';
+    all.textContent = 'Use all my boxes';
+    all.onclick = () => run({ sets: list.map(x => x.num), mode: state.mode });
+    extra.push(all);
+  }
+  els.boxes.replaceChildren(label, ...chips, ...extra);
 }
 
 function setStatus(msg, err = false) {
@@ -134,12 +162,14 @@ function ensureViewer() {
 
 async function run({ sets, mode, seed, size }) {
   const setNum = sets.join(',');
-  state.mode = mode; state.sets = sets; state.setNum = setNum; state.size = size ?? els.size.value;
+  setSelection(sets);
+  state.mode = mode; state.setNum = setNum; state.size = size ?? els.size.value;
   state.seed = seed ?? Math.floor(Math.random() * 1e9);
   els.build.disabled = true;
   try {
     if (!state.data || state.loadedKey !== setNum) {
       state.data = await loadSets(sets);
+      rememberBoxes(state.data.sets);
       state.loadedKey = setNum;
       state.kinds = analyze(state.data.parts);
     }
@@ -197,8 +227,9 @@ function show() {
   v.load(b);
   els.scrub.max = b.steps.length - 1;
   renderParts();
-  goStep(0);
+  showOverview();
   loadReal();
+  setTimeout(updateSizeLabels, 30);
 }
 
 function loadReal() {
@@ -236,8 +267,34 @@ function chip(p, n) {
 function shortName(n) { return n.length > 34 ? n.slice(0, 32) + '…' : n; }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
+// Show how many pieces each size would use, for this pile and this type of build.
+const SIZE_NAMES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge'];
+function updateSizeLabels() {
+  const b = state.build;
+  if (!b) return;
+  for (const opt of els.size.options) {
+    const g = generate(state.data.parts, { seed: state.seed, mode: b.kind, size: opt.value });
+    const n = `${g.pieces.length} pieces`;
+    opt.textContent = opt.value === 'auto' ? `Fit the box (${SIZE_NAMES[g.size]}): ${n}` : `${SIZE_NAMES[+opt.value]}: ${n}${g.size !== +opt.value ? ' (box too small)' : ''}`;
+  }
+}
+els.size.addEventListener('change', () => { if (state.build) run({ sets: state.sets, mode: state.mode, seed: state.seed, size: els.size.value }); });
+
+// Start on the finished model, so people can decide if they want to build it.
+function showOverview() {
+  const b = state.build;
+  state.step = -1;
+  $('overview').hidden = false;
+  $('stepview').hidden = true;
+  $('ovsize').textContent = `${b.pieces.length} pieces, ${b.steps.length} steps`;
+  viewer.showAll();
+}
+$('start').addEventListener('click', () => goStep(0));
+
 function goStep(n, animate = true) {
   const steps = state.build.steps;
+  $('overview').hidden = true;
+  $('stepview').hidden = false;
   n = Math.max(0, Math.min(steps.length - 1, n));
   state.step = n;
   const st = steps[n];
@@ -285,10 +342,13 @@ els.form.addEventListener('submit', e => {
     els.setnum.focus();
     return;
   }
-  const sets = parseSets(raw);
-  if (!sets.length) return;
-  els.setnum.value = sets.join(', ');
-  run({ sets, mode: state.setNum === sets.join(',') ? state.mode : (state.mode || 'surprise') });
+  // Typed sets are added to the boxes already in the pile. Empty box + Build uses the pile as it is.
+  const typed = parseSets(raw);
+  let sets = [...new Set([...(state.sets || []), ...typed])];
+  if (!sets.length) sets = myBoxes().map(x => x.num);
+  if (!sets.length) { setStatus('Type the set number from your LEGO box, like 31058.'); els.setnum.focus(); return; }
+  els.setnum.value = '';
+  run({ sets, mode: state.mode || 'surprise' });
 });
 els.reroll.addEventListener('click', () => run({ sets: state.sets, mode: state.mode }));
 els.realtoggle.addEventListener('click', () => {
@@ -304,7 +364,7 @@ async function printBook() {
   try {
     if (state.real && state.realReady) await state.realReady;
     const { shots, final } = viewer.stepImages(b.steps.length);
-    goStep(state.step, false);
+    if (state.step < 0) showOverview(); else goStep(state.step, false);
     const chips = idxs => groupPieces(idxs).map(({ p, n }) =>
       `<div class="p-chip">${p.img ? `<img src="${p.img}" alt="">` : ''}<b>${n}x</b>${escapeHtml(p.color.name)}</div>`).join('');
     const all = groupPieces(b.pieces.map((_, i) => i)).sort((a, c) => c.n - a.n);
@@ -328,12 +388,12 @@ async function printBook() {
 }
 els.prev.addEventListener('click', () => goStep(state.step - 1));
 els.next.addEventListener('click', () => {
-  if (state.step === state.build.steps.length - 1) { viewer.showAll(); return; }
+  if (state.step === state.build.steps.length - 1) { showOverview(); return; }
   goStep(state.step + 1);
 });
 els.scrub.addEventListener('input', () => goStep(+els.scrub.value, false));
 els.reframe.addEventListener('click', () => viewer.frame());
-els.final.addEventListener('click', () => viewer.showAll());
+els.final.addEventListener('click', () => showOverview());
 els.share.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(location.href); els.share.textContent = 'Link copied'; }
   catch { els.share.textContent = 'Copy failed'; }
@@ -352,9 +412,12 @@ document.addEventListener('keydown', e => {
 
 // Open a shared link: ?set=31058-1&mode=robot&seed=123
 const q = new URLSearchParams(location.search);
+try { state.sets = JSON.parse(store.get('btb:selected') || '[]'); } catch { state.sets = []; }
+state.sets = state.sets.filter(n => myBoxes().some(b => b.num === n));
+renderBoxes();
+if (!q.get('set') && state.sets.length) setStatus(`Your pile is ready (${state.sets.length} box${state.sets.length > 1 ? 'es' : ''}). Tap Build, or add another set number.`);
 if (q.get('set')) {
   const mode = q.get('mode') || 'surprise';
-  els.setnum.value = parseSets(q.get('set')).join(', ');
   if (q.get('size')) els.size.value = q.get('size');
   run({ sets: parseSets(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined, size: q.get('size') || 'auto' });
 }
