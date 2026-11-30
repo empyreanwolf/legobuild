@@ -388,9 +388,9 @@ function centred(W, want) { let hw = Math.max(1, Math.min(W, want)); if ((W - hw
 
 function biped(b, S, monster) {
   const P = b.pal;
-  const lw = [1, 1, 2, 2, 3, 3, 3][S], ld = [1, 2, 2, 3, 3, 3, 3][S], gap = [0, 2, 2, 2, 2, 2, 2][S];
-  const legH = [3, 6, 9, 12, 15, 18, 21][S], torsoH = [3, 6, 9, 12, 15, 18, 21][S], headH = [2, 3, 6, 6, 9, 11, 13][S];
-  const tx = [0, 0, 1, 1, 2, 2, 2][S], aw = [1, 1, 1, 2, 2, 2, 2][S], armLen = [3, 6, 9, 12, 15, 18, 21][S];
+  const lw = Z([1, 1, 2, 2, 3, 3, 3], S), ld = Z([1, 2, 2, 3, 3, 3, 3], S), gap = Z([0, 2, 2, 2, 2, 2, 2], S);
+  const legH = Z([3, 6, 9, 12, 15, 18, 21], S), torsoH = Z([3, 6, 9, 12, 15, 18, 21], S), headH = Z([2, 3, 6, 6, 9, 11, 13], S);
+  const tx = Z([0, 0, 1, 1, 2, 2, 2], S), aw = Z([1, 1, 1, 2, 2, 2, 2], S), armLen = Z([3, 6, 9, 12, 15, 18, 21], S);
   const W = 2 * lw + gap, M = W, cx = W / 2;
   const limb = [P.secondary, P.joint, P.primary];
   const feetTop = b.fill({ label: 'Build the feet', x0: 0, x1: lw, z0: -1, z1: ld, y0: 0, y1: 3, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: ld / 2 });
@@ -426,7 +426,7 @@ function biped(b, S, monster) {
   }
   let shoulderTop = torsoTop;
   for (let x = -tx; x < W + tx; x++) shoulderTop = Math.max(shoulderTop, b.topAt(x, 0));
-  const [hx, hw] = centred(W, [1, 2, 4, 4, 6, 7, 8][S]);
+  const [hx, hw] = centred(W, Z([1, 2, 4, 4, 6, 7, 8], S));
   const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: 0, z1: Math.min(td, 3), y0: shoulderTop, y1: shoulderTop + headH, mirror: M, caps: true, colors: [P.primary, P.secondary], cx, cz: 1 });
   b.eyes(hx, hx + hw, 0, headTop, M);
   b.decorate(monster ? ['spike', 'antenna'] : ['antenna', 'dish', 'gem'], { x0: hx, x1: hx + hw, z0: 0, z1: 3 }, 2, monster ? 'Add the horns' : 'Add the antennas', { mirror: M });
@@ -459,7 +459,7 @@ function mech(b, S) {
     };
   } catch (e) { return false; }
   const blade = b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.W === 1 && t.h === 3 && t.color.trans) || T.rod;
-  const seg = [1, 1, 1, 1, 1, 2, 2][S], chestLayers = [1, 1, 2, 2, 2, 3, 3][S];
+  const seg = Z([1, 1, 1, 1, 1, 2, 2], S), chestLayers = Z([1, 1, 2, 2, 2, 3, 3], S);
   const mx = (x, w) => M - x - w;
   const both = (t, x, y, z, w, d, ids, ex = {}, exR = ex) => { ids.push(b.put(t, x, y, z, w, d, ex)); if (mx(x, w) !== x) ids.push(b.put(t, mx(x, w), y, z, w, d, exR)); };
   const run = (label, fn) => { b.step(label); const ids = []; fn(ids); if (ids.length) b.addToStep(ids); };
@@ -504,26 +504,26 @@ function mech(b, S) {
 
 function tank(b, S) {
   const P = b.pal;
-  const bw = [2, 4, 6, 8, 10, 12, 14][S], bl = [2, 4, 6, 8, 10, 12, 14][S], M = bw, cx = bw / 2;
-  const baseTop = b.fill({ label: 'Build the base', x0: 0, x1: bw, z0: 0, z1: bl, y0: 0, y1: [2, 3, 4, 6, 6, 7, 8][S], ground: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: bl / 2 });
+  const bw = Z([2, 4, 6, 8, 10, 12, 14], S), bl = Z([2, 4, 6, 8, 10, 12, 14], S), M = bw, cx = bw / 2;
+  const baseTop = b.fill({ label: 'Build the base', x0: 0, x1: bw, z0: 0, z1: bl, y0: 0, y1: Z([2, 3, 4, 6, 6, 7, 8], S), ground: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: bl / 2 });
   if (baseTop === 0) return false;
   b.wheels({ x0: 0, x1: bw, z0: 0, z1: bl });
-  const torsoTop = b.fill({ label: 'Build the body', x0: 1, x1: bw - 1, z0: 1, z1: bl - 1, y0: baseTop, y1: baseTop + [2, 3, 6, 9, 12, 14, 16][S], mirror: M, colors: [P.primary, P.secondary], cx, cz: bl / 2 });
+  const torsoTop = b.fill({ label: 'Build the body', x0: 1, x1: bw - 1, z0: 1, z1: bl - 1, y0: baseTop, y1: baseTop + Z([2, 3, 6, 9, 12, 14, 16], S), mirror: M, colors: [P.primary, P.secondary], cx, cz: bl / 2 });
   if (torsoTop - baseTop < 1) return false;
   b.fill({ label: 'Add the arm cannons', x0: 0, x1: 2, z0: -2, z1: 3, y0: torsoTop, y1: torsoTop + 3, maxLayers: 1, mirror: M, overhang: true, beams: true, anyTop: true, colors: [P.secondary, P.joint], cx, cz: 0 });
   const [hx, hw] = centred(bw, bw - 4);
-  const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: 1, z1: 1 + Math.min(3, bl - 2), y0: torsoTop, y1: torsoTop + [2, 3, 3, 6, 6, 7, 8][S], mirror: M, caps: true, colors: [P.primary, P.secondary], cx, cz: 1 });
+  const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: 1, z1: 1 + Math.min(3, bl - 2), y0: torsoTop, y1: torsoTop + Z([2, 3, 3, 6, 6, 7, 8], S), mirror: M, caps: true, colors: [P.primary, P.secondary], cx, cz: 1 });
   b.eyes(hx, hx + hw, 1, headTop, M);
   b.decorate(['antenna', 'dish', 'rotor', 'gem'], { x0: hx, x1: hx + hw, z0: 1, z1: bl }, 2, 'Add the antennas', { mirror: M });
-  b.decorate(['pad'], { x0: 0, x1: bw, z0: 0, z1: bl }, [2, 4, 6, 8, 10, 12, 14][S], 'Add the track pads', { mirror: M });
+  b.decorate(['pad'], { x0: 0, x1: bw, z0: 0, z1: bl }, Z([2, 4, 6, 8, 10, 12, 14], S), 'Add the track pads', { mirror: M });
   b.decorate(['pipe', 'panel'], { x0: 1, x1: bw - 1, z0: 1, z1: bl - 1 }, 2, 'Add the cannon pipes', { mirror: M });
   return true;
 }
 
 function beast(b, S) {
   const P = b.pal;
-  const bw = [1, 2, 4, 4, 6, 7, 8][S], bl = [2, 4, 6, 8, 10, 12, 14][S], lw = [1, 1, 1, 2, 2, 2, 2][S], ld = [1, 1, 2, 2, 2, 2, 2][S];
-  const legH = [2, 3, 6, 9, 12, 14, 16][S], bodyH = [2, 3, 6, 6, 9, 11, 13][S], M = bw, cx = bw / 2;
+  const bw = Z([1, 2, 4, 4, 6, 7, 8], S), bl = Z([2, 4, 6, 8, 10, 12, 14], S), lw = Z([1, 1, 1, 2, 2, 2, 2], S), ld = Z([1, 1, 2, 2, 2, 2, 2], S);
+  const legH = Z([2, 3, 6, 9, 12, 14, 16], S), bodyH = Z([2, 3, 6, 6, 9, 11, 13], S), M = bw, cx = bw / 2;
   const limb = [P.secondary, P.joint, P.primary];
   const fl = b.fill({ label: 'Build the front legs', x0: 0, x1: lw, z0: 0, z1: ld, y0: 0, y1: legH, ground: true, mirror: M, colors: limb, cx });
   const bl2 = b.fill({ label: 'Build the back legs', x0: 0, x1: lw, z0: bl - ld, z1: bl, y0: 0, y1: legH, ground: true, mirror: M, colors: limb, cx });
@@ -531,11 +531,11 @@ function beast(b, S) {
   const top0 = Math.min(fl, bl2);
   const bodyTop = b.fill({ label: 'Build the body', x0: 0, x1: bw, z0: 0, z1: bl, y0: top0, y1: top0 + bodyH, mirror: M, overhang: true, colors: [P.primary, P.secondary], cx, cz: bl / 2 });
   if (bodyTop - top0 < 2) return false;
-  const [hx, hw] = centred(bw, [1, 2, 2, 4, 4, 5, 6][S]);
-  const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: -2, z1: 2, y0: bodyTop, y1: bodyTop + [2, 3, 3, 6, 6, 7, 8][S], mirror: M, overhang: true, caps: true, colors: [P.primary, P.secondary], cx, cz: 0 });
+  const [hx, hw] = centred(bw, Z([1, 2, 2, 4, 4, 5, 6], S));
+  const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: -2, z1: 2, y0: bodyTop, y1: bodyTop + Z([2, 3, 3, 6, 6, 7, 8], S), mirror: M, overhang: true, caps: true, colors: [P.primary, P.secondary], cx, cz: 0 });
   b.eyes(hx, hx + hw, -2, headTop, M);
   const [tx0, tw] = centred(bw, 2);
-  b.fill({ label: 'Add the tail', x0: tx0, x1: tx0 + tw, z0: bl - 2, z1: bl + [1, 2, 3, 4, 5, 6, 7][S], y0: bodyTop, y1: bodyTop + 3, maxLayers: 1, mirror: M, overhang: true, beams: true, anyTop: true, colors: [P.secondary, P.primary], cz: bl });
+  b.fill({ label: 'Add the tail', x0: tx0, x1: tx0 + tw, z0: bl - 2, z1: bl + Z([1, 2, 3, 4, 5, 6, 7], S), y0: bodyTop, y1: bodyTop + 3, maxLayers: 1, mirror: M, overhang: true, beams: true, anyTop: true, colors: [P.secondary, P.primary], cz: bl });
   b.decorate(['spike', 'fin'], { x0: 0, x1: bw, z0: 2, z1: bl }, 4, 'Add spikes on the back', { mirror: M });
   b.decorate(['spike', 'antenna'], { x0: hx, x1: hx + hw, z0: -2, z1: 2 }, 2, 'Add the horns', { mirror: M });
   return true;
@@ -543,7 +543,7 @@ function beast(b, S) {
 
 function spider(b, S) {
   const P = b.pal;
-  const cw = [1, 2, 2, 4, 4, 5, 6][S], cd = [1, 2, 4, 4, 6, 7, 8][S], L = [2, 3, 3, 6, 6, 7, 8][S], legLen = [1, 2, 3, 4, 5, 6, 7][S], M = cw, cx = cw / 2;
+  const cw = Z([1, 2, 2, 4, 4, 5, 6], S), cd = Z([1, 2, 4, 4, 6, 7, 8], S), L = Z([2, 3, 3, 6, 6, 7, 8], S), legLen = Z([1, 2, 3, 4, 5, 6, 7], S), M = cw, cx = cw / 2;
   const coreTop = b.fill({ label: 'Build the core', x0: 0, x1: cw, z0: 0, z1: cd, y0: 0, y1: L, ground: true, mirror: M, colors: [P.joint, P.secondary], cx });
   if (coreTop < 2) return false;
   const rows = cd >= 4 ? [0, Math.floor(cd / 2), cd - 1] : [0, cd - 1];
@@ -553,7 +553,7 @@ function spider(b, S) {
   }
   let legTop = coreTop;
   for (let x = 0; x < cw; x++) for (let z = 0; z < cd; z++) legTop = Math.max(legTop, b.topAt(x, z));
-  const bodyTop = b.fill({ label: 'Build the body', x0: -1, x1: cw + 1, z0: -1, z1: cd + 1, y0: legTop, y1: legTop + [2, 3, 6, 6, 9, 11, 13][S], mirror: M, overhang: true, caps: true, colors: [P.primary, P.secondary], cx, cz: cd / 2 });
+  const bodyTop = b.fill({ label: 'Build the body', x0: -1, x1: cw + 1, z0: -1, z1: cd + 1, y0: legTop, y1: legTop + Z([2, 3, 6, 6, 9, 11, 13], S), mirror: M, overhang: true, caps: true, colors: [P.primary, P.secondary], cx, cz: cd / 2 });
   if (bodyTop - legTop < 1) return false;
   const headTop = b.fill({ label: 'Build the head', x0: 0, x1: cw, z0: -3, z1: 1, y0: bodyTop, y1: bodyTop + 3, mirror: M, overhang: true, caps: true, colors: [P.secondary, P.primary], cx, cz: -2 });
   b.eyes(0, cw, -3, headTop, M);
@@ -563,12 +563,12 @@ function spider(b, S) {
 
 function blob(b, S) {
   const P = b.pal;
-  const W = [2, 3, 4, 6, 8, 10, 12][S], D = [1, 2, 3, 4, 5, 6, 7][S], M = W, cx = W / 2;
-  const ft = b.fill({ label: 'Build the feet', x0: 0, x1: 1, z0: 0, z1: [1, 1, 2, 2, 3, 3, 3][S], y0: 0, y1: 3, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx });
+  const W = Z([2, 3, 4, 6, 8, 10, 12], S), D = Z([1, 2, 3, 4, 5, 6, 7], S), M = W, cx = W / 2;
+  const ft = b.fill({ label: 'Build the feet', x0: 0, x1: 1, z0: 0, z1: Z([1, 1, 2, 2, 3, 3, 3], S), y0: 0, y1: 3, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx });
   if (ft === 0) return false;
-  const bodyTop = b.fill({ label: 'Build the big body', x0: -1, x1: W + 1, z0: -1, z1: D, y0: ft, y1: ft + [3, 6, 9, 12, 15, 18, 21][S], mirror: M, overhang: true, colors: [P.primary], cx, cz: D / 2 });
+  const bodyTop = b.fill({ label: 'Build the big body', x0: -1, x1: W + 1, z0: -1, z1: D, y0: ft, y1: ft + Z([3, 6, 9, 12, 15, 18, 21], S), mirror: M, overhang: true, colors: [P.primary], cx, cz: D / 2 });
   if (bodyTop - ft < 3) return false;
-  const topTop = b.fill({ label: 'Build the head bump', x0: 0, x1: W, z0: 0, z1: D, y0: bodyTop, y1: bodyTop + [2, 3, 3, 6, 6, 7, 8][S], mirror: M, caps: true, colors: [P.primary, P.secondary], cx, cz: 0 });
+  const topTop = b.fill({ label: 'Build the head bump', x0: 0, x1: W, z0: 0, z1: D, y0: bodyTop, y1: bodyTop + Z([2, 3, 3, 6, 6, 7, 8], S), mirror: M, caps: true, colors: [P.primary, P.secondary], cx, cz: 0 });
   b.fill({ label: 'Add little arms', x0: -2, x1: 0, z0: 0, z1: 1, y0: bodyTop - 3, y1: bodyTop, maxLayers: 1, mirror: M, overhang: true, beams: true, anyTop: true, colors: [P.secondary, P.joint], cx });
   b.eyes(0, W, 0, topTop, M);
   b.decorate(['spike', 'antenna'], { x0: 0, x1: W, z0: 0, z1: D }, 2, 'Add the horns', { mirror: M });
@@ -584,8 +584,8 @@ function glass(b) {
 
 function car(b, S) {
   const P = b.pal;
-  const L = [5, 6, 8, 10, 12, 14, 16][S], W = [2, 4, 4, 6, 6, 7, 8][S], M = W, cx = W / 2;
-  const hood = [1, 2, 2, 3, 3, 3, 3][S], trunk = [1, 1, 2, 2, 3, 3, 3][S];
+  const L = Z([5, 6, 8, 10, 12, 14, 16], S), W = Z([2, 4, 4, 6, 6, 7, 8], S), M = W, cx = W / 2;
+  const hood = Z([1, 2, 2, 3, 3, 3, 3], S), trunk = Z([1, 1, 2, 2, 3, 3, 3], S);
   const chassis = b.fill({ label: 'Build the chassis', x0: 0, x1: W, z0: 0, z1: L, y0: 2, y1: 3, maxLayers: 1, floor: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: L / 2 });
   if (chassis <= 2) return false;
   // Real axles: Technic bricks in the body, axle pins through their holes, wheels on the pins.
@@ -623,7 +623,7 @@ function car(b, S) {
   b.fill({ label: 'Shape the bonnet', x0: 0, x1: W, z0: 0, z1: hood, y0: lower, y1: lower + 3, maxLayers: 1, mirror: M, caps: true, face: 0, colors: [P.primary, P.secondary], cx });
   const g = glass(b);
   b.fill({ label: 'Add the windscreen', x0: 0, x1: W, z0: hood, z1: hood + 1, y0: lower, y1: lower + 3, maxLayers: 1, mirror: M, glass: true, keepColors: true, colors: g.length ? g : [P.secondary], cx });
-  const cab = b.fill({ label: 'Build the cabin', x0: 0, x1: W, z0: hood + 1, z1: L - trunk, y0: lower, y1: lower + [2, 3, 3, 6, 6, 7, 8][S], mirror: M, colors: [P.primary, P.secondary], cx });
+  const cab = b.fill({ label: 'Build the cabin', x0: 0, x1: W, z0: hood + 1, z1: L - trunk, y0: lower, y1: lower + Z([2, 3, 3, 6, 6, 7, 8], S), mirror: M, colors: [P.primary, P.secondary], cx });
   b.fill({ label: 'Build the boot', x0: 0, x1: W, z0: L - trunk, z1: L, y0: lower, y1: lower + 1, maxLayers: 1, mirror: M, anyTop: true, colors: [P.primary, P.secondary], cx });
   let top = lower;
   for (let z = hood; z < L - trunk; z++) top = Math.max(top, b.topAt(0, z));
@@ -635,7 +635,7 @@ function car(b, S) {
 
 function ship(b, S) {
   const P = b.pal;
-  const L = [6, 8, 10, 12, 16, 18, 20][S], fw = [1, 2, 2, 4, 4, 5, 6][S], span = [2, 3, 4, 6, 7, 8, 9][S], M = fw, cx = fw / 2;
+  const L = Z([6, 8, 10, 12, 16, 18, 20], S), fw = Z([1, 2, 2, 4, 4, 5, 6], S), span = Z([2, 3, 4, 6, 7, 8, 9], S), M = fw, cx = fw / 2;
   const wz0 = Math.floor(L / 3);
   const inHull = (x, z) => x >= 0 && x < fw;
   const inWing = (x, z) => z >= wz0 && (x < 0 ? -x : x - fw + 1) <= (z - wz0) * 1.5 + 1 && x >= -span && x < fw + span;
@@ -645,7 +645,7 @@ function ship(b, S) {
   if (hull <= 3) return false;
   b.fill({ label: 'Strengthen the wings', x0: -span, x1: fw + span, z0: wz0, z1: L, y0: 4, y1: 5, maxLayers: 1, overhang: true, mirror: M,
     mask: (x, y, z) => inWing(x, z) && (x < 1 || x >= fw - 1), colors: [P.secondary, P.primary], cx, cz: L / 2 });
-  const body = b.fill({ label: 'Build the body', x0: 0, x1: fw, z0: 0, z1: L, y0: 4, y1: [5, 7, 7, 10, 10, 11, 12][S], mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
+  const body = b.fill({ label: 'Build the body', x0: 0, x1: fw, z0: 0, z1: L, y0: 4, y1: Z([5, 7, 7, 10, 10, 11, 12], S), mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
   if (body <= 4) return false;
   b.fill({ label: 'Add the landing legs', x0: 0, x1: 1, z0: 1, z1: 2, y0: 0, y1: 3, dir: 'down', mirror: M, colors: [P.joint], cx });
   b.fill({ label: 'Add the landing legs', x0: 0, x1: 1, z0: L - 2, z1: L - 1, y0: 0, y1: 3, dir: 'down', mirror: M, colors: [P.joint], cx });
@@ -659,7 +659,7 @@ function ship(b, S) {
 
 function house(b, S) {
   const P = b.pal;
-  const W = [4, 6, 8, 10, 12, 14, 16][S], D = [4, 6, 6, 8, 10, 12, 14][S], wallH = [6, 6, 9, 12, 15, 17, 19][S], M = W, cx = W / 2;
+  const W = Z([4, 6, 8, 10, 12, 14, 16], S), D = Z([4, 6, 6, 8, 10, 12, 14], S), wallH = Z([6, 6, 9, 12, 15, 17, 19], S), M = W, cx = W / 2;
   const floor = b.fill({ label: 'Lay the floor', x0: 0, x1: W, z0: 0, z1: D, y0: 0, y1: 1, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: D / 2 });
   if (floor < 1) return false;
   const doorX0 = W / 2 - 1, doorX1 = W / 2 + 1, wy0 = 4, wy1 = 7;
@@ -696,14 +696,14 @@ function house(b, S) {
 
 function blaster(b, S) {
   const P = b.pal;
-  const L = [4, 6, 8, 10, 12, 14, 16][S], W = [2, 2, 2, 4, 4, 6, 6][S], M = W, cx = W / 2, gripH = [3, 6, 9, 9, 12, 14, 16][S];
+  const L = Z([4, 6, 8, 10, 12, 14, 16], S), W = Z([2, 2, 2, 4, 4, 6, 6], S), M = W, cx = W / 2, gripH = Z([3, 6, 9, 9, 12, 14, 16], S);
   const gz = L - 3;
   const [gx, gw] = centred(W, 2);
   const grip = b.fill({ label: 'Build the handle', x0: gx, x1: gx + gw, z0: gz, z1: gz + 1, y0: 0, y1: gripH, ground: true, mirror: M, colors: [P.joint, P.secondary], cx });
   if (grip < 3) return false;
-  const body = b.fill({ label: 'Build the body', x0: 0, x1: W, z0: 0, z1: L, y0: grip, y1: grip + [3, 3, 6, 6, 9, 9, 12][S], overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
+  const body = b.fill({ label: 'Build the body', x0: 0, x1: W, z0: 0, z1: L, y0: grip, y1: grip + Z([3, 3, 6, 6, 9, 9, 12], S), overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
   if (body - grip < 2) return false;
-  b.fill({ label: 'Add the barrel', x0: 0, x1: W, z0: -[1, 2, 3, 4, 5, 6, 7][S], z1: 2, y0: body, y1: body + 1, maxLayers: 1, overhang: true, anyTop: true, beams: true, mirror: M, colors: [P.joint, P.secondary], cx });
+  b.fill({ label: 'Add the barrel', x0: 0, x1: W, z0: -Z([1, 2, 3, 4, 5, 6, 7], S), z1: 2, y0: body, y1: body + 1, maxLayers: 1, overhang: true, anyTop: true, beams: true, mirror: M, colors: [P.joint, P.secondary], cx });
   const g = glass(b);
   b.fill({ label: 'Add the scope', x0: 0, x1: W, z0: 2, z1: 4, y0: body, y1: body + 3, maxLayers: 1, mirror: M, glass: true, keepColors: true, caps: true, face: 0, colors: g.length ? g : [P.secondary], cx });
   b.fill({ label: 'Add the stock', x0: 0, x1: W, z0: L - 1, z1: L + 2, y0: grip, y1: grip + 3, maxLayers: 1, overhang: true, anyTop: true, mirror: M, colors: [P.secondary, P.joint], cx });
@@ -713,16 +713,16 @@ function blaster(b, S) {
 
 function longneck(b, S) {
   const P = b.pal;
-  const bw = [1, 2, 2, 4, 4, 5, 6][S], bl = [2, 4, 6, 6, 8, 10, 12][S], legH = [2, 3, 6, 9, 12, 14, 16][S], M = bw, cx = bw / 2;
+  const bw = Z([1, 2, 2, 4, 4, 5, 6], S), bl = Z([2, 4, 6, 6, 8, 10, 12], S), legH = Z([2, 3, 6, 9, 12, 14, 16], S), M = bw, cx = bw / 2;
   const limb = [P.secondary, P.joint, P.primary];
   const fl = b.fill({ label: 'Build the front legs', x0: 0, x1: 1, z0: 0, z1: 1, y0: 0, y1: legH, ground: true, mirror: M, colors: limb, cx });
   const bl2 = b.fill({ label: 'Build the back legs', x0: 0, x1: 1, z0: bl - 1, z1: bl, y0: 0, y1: legH, ground: true, mirror: M, colors: limb, cx });
   if (fl < 2 || bl2 < 2) return false;
   const top0 = Math.min(fl, bl2);
-  const bodyTop = b.fill({ label: 'Build the body', x0: 0, x1: bw, z0: 0, z1: bl, y0: top0, y1: top0 + [2, 3, 6, 6, 9, 11, 13][S], overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: bl / 2 });
+  const bodyTop = b.fill({ label: 'Build the body', x0: 0, x1: bw, z0: 0, z1: bl, y0: top0, y1: top0 + Z([2, 3, 6, 6, 9, 11, 13], S), overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: bl / 2 });
   if (bodyTop - top0 < 2) return false;
   const [nx, nw] = centred(bw, 2);
-  const neckTop = b.fill({ label: 'Build the neck', x0: nx, x1: nx + nw, z0: 0, z1: 1, y0: bodyTop, y1: bodyTop + [3, 6, 9, 12, 15, 18, 21][S], mirror: M, colors: [P.primary, P.secondary], cx });
+  const neckTop = b.fill({ label: 'Build the neck', x0: nx, x1: nx + nw, z0: 0, z1: 1, y0: bodyTop, y1: bodyTop + Z([3, 6, 9, 12, 15, 18, 21], S), mirror: M, colors: [P.primary, P.secondary], cx });
   const headTop = b.fill({ label: 'Build the head', x0: nx, x1: nx + nw, z0: -2, z1: 1, y0: neckTop, y1: neckTop + 3, maxLayers: 1, overhang: true, caps: true, face: 0, mirror: M, colors: [P.primary, P.secondary], cx });
   b.eyes(nx, nx + nw, -1, headTop, M);
   b.decorate(['spike', 'antenna', 'fin'], { x0: nx, x1: nx + nw, z0: -2, z1: 1 }, 2, 'Add the ears', { mirror: M });
@@ -733,20 +733,20 @@ function longneck(b, S) {
 
 function dino(b, S) {
   const P = b.pal;
-  const lw = [1, 1, 2, 2, 2, 2, 2][S], ld = [1, 2, 2, 3, 3, 3, 3][S], gap = [1, 1, 1, 2, 2, 2, 2][S], legH = [3, 6, 9, 12, 15, 18, 21][S];
+  const lw = Z([1, 1, 2, 2, 2, 2, 2], S), ld = Z([1, 2, 2, 3, 3, 3, 3], S), gap = Z([1, 1, 1, 2, 2, 2, 2], S), legH = Z([3, 6, 9, 12, 15, 18, 21], S);
   const W = 2 * lw + gap, M = W, cx = W / 2;
-  const front = -[1, 2, 3, 3, 4, 5, 6][S], back = ld + [1, 2, 3, 4, 5, 6, 7][S];
+  const front = -Z([1, 2, 3, 3, 4, 5, 6], S), back = ld + Z([1, 2, 3, 4, 5, 6, 7], S);
   const limb = [P.secondary, P.joint, P.primary];
   const feet = b.fill({ label: 'Build the feet', x0: 0, x1: lw, z0: -1, z1: ld, y0: 0, y1: 3, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx });
   if (!feet) return false;
   const legTop = b.fill({ label: 'Build the legs', x0: 0, x1: lw, z0: 0, z1: ld, y0: feet, y1: feet + legH, mirror: M, colors: limb, cx });
   if (legTop - feet < 3) return false;
-  const bodyTop = b.fill({ label: 'Build the body', x0: 0, x1: W, z0: front, z1: back, y0: legTop, y1: legTop + [3, 6, 6, 9, 9, 11, 13][S], overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: (front + back) / 2 });
+  const bodyTop = b.fill({ label: 'Build the body', x0: 0, x1: W, z0: front, z1: back, y0: legTop, y1: legTop + Z([3, 6, 6, 9, 9, 11, 13], S), overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: (front + back) / 2 });
   if (bodyTop - legTop < 3) return false;
   const [tx, tw] = centred(W, 2);
-  b.fill({ label: 'Add the tail', x0: tx, x1: tx + tw, z0: back - 2, z1: back + [2, 3, 4, 5, 6, 7, 8][S], y0: bodyTop - 3, y1: bodyTop, maxLayers: 1, overhang: true, mirror: M, colors: [P.primary, P.secondary], cz: back });
+  b.fill({ label: 'Add the tail', x0: tx, x1: tx + tw, z0: back - 2, z1: back + Z([2, 3, 4, 5, 6, 7, 8], S), y0: bodyTop - 3, y1: bodyTop, maxLayers: 1, overhang: true, mirror: M, colors: [P.primary, P.secondary], cz: back });
   const [hx, hw] = centred(W, W >= 4 ? 4 : 2);
-  const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: front - 2, z1: front + 2, y0: bodyTop, y1: bodyTop + [2, 3, 6, 6, 6, 7, 8][S], overhang: true, caps: true, face: 0, mirror: M, colors: [P.primary, P.secondary], cx, cz: front });
+  const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: front - 2, z1: front + 2, y0: bodyTop, y1: bodyTop + Z([2, 3, 6, 6, 6, 7, 8], S), overhang: true, caps: true, face: 0, mirror: M, colors: [P.primary, P.secondary], cx, cz: front });
   b.eyes(hx, hx + hw, front - 1, headTop, M);
   b.fill({ label: 'Add the little arms', x0: 0, x1: 1, z0: front, z1: front + 1, y0: legTop - 3, y1: legTop, dir: 'down', mirror: M, colors: limb, cx });
   b.decorate(['spike', 'fin'], { x0: 0, x1: W, z0: front + 2, z1: back }, 4, 'Add spikes on the back', { mirror: M });
@@ -755,7 +755,7 @@ function dino(b, S) {
 
 function castle(b, S) {
   const P = b.pal;
-  const W = [4, 4, 4, 6, 6, 6, 6][S], wallH = [9, 12, 18, 24, 30, 35, 40][S], M = W, cx = W / 2;
+  const W = Z([4, 4, 4, 6, 6, 6, 6], S), wallH = Z([9, 12, 18, 24, 30, 35, 40], S), M = W, cx = W / 2;
   const greys = [...new Map(b.types.filter(t => /gr[ae]y|white|tan|stone/i.test(t.color.name) && !t.color.trans).map(t => [t.color.id, t.color])).values()];
   const cols = [...greys, P.primary, P.secondary];
   const floor = b.fill({ label: 'Lay the foundation', x0: 0, x1: W, z0: 0, z1: W, y0: 0, y1: 1, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, ...cols], cx, cz: W / 2 });
@@ -778,35 +778,35 @@ function castle(b, S) {
 
 function boat(b, S) {
   const P = b.pal;
-  const L = [4, 6, 8, 10, 12, 14, 16][S], W = [2, 2, 4, 4, 6, 7, 8][S], M = W, cx = W / 2;
+  const L = Z([4, 6, 8, 10, 12, 14, 16], S), W = Z([2, 2, 4, 4, 6, 7, 8], S), M = W, cx = W / 2;
   const bow = (x, y, z) => { const m = Math.max(0, 2 - z); return x >= m && x < W - m; };
   const [kx, kw] = centred(W, Math.max(2, W - 2));
   const keel = b.fill({ label: 'Build the keel', x0: kx, x1: kx + kw, z0: 1, z1: L - 1, y0: 0, y1: 3, maxLayers: 1, ground: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: L / 2 });
   if (!keel) return false;
-  const hull = b.fill({ label: 'Build the hull', x0: 0, x1: W, z0: 0, z1: L, y0: keel, y1: keel + [3, 3, 6, 6, 9, 11, 13][S], overhang: true, mirror: M, mask: bow, colors: [P.primary, P.secondary], cx, cz: L / 2 });
+  const hull = b.fill({ label: 'Build the hull', x0: 0, x1: W, z0: 0, z1: L, y0: keel, y1: keel + Z([3, 3, 6, 6, 9, 11, 13], S), overhang: true, mirror: M, mask: bow, colors: [P.primary, P.secondary], cx, cz: L / 2 });
   if (hull - keel < 3) return false;
   const deck = b.fill({ label: 'Lay the deck', x0: 0, x1: W, z0: 0, z1: L, y0: hull, y1: hull + 1, maxLayers: 1, overhang: true, mirror: M, mask: bow, colors: [P.secondary, P.joint], cx });
   const g = glass(b);
-  const cz0 = L - [2, 3, 3, 4, 5, 6, 7][S];
+  const cz0 = L - Z([2, 3, 3, 4, 5, 6, 7], S);
   b.fill({ label: 'Add the cabin windows', x0: 0, x1: W, z0: cz0, z1: cz0 + 1, y0: deck, y1: deck + 3, maxLayers: 1, mirror: M, glass: true, keepColors: true, colors: g.length ? g : [P.secondary], cx });
-  const cab = b.fill({ label: 'Build the cabin', x0: 0, x1: W, z0: cz0 + 1, z1: L, y0: deck, y1: deck + [2, 3, 6, 6, 6, 7, 8][S], mirror: M, colors: [P.secondary, P.primary], cx });
+  const cab = b.fill({ label: 'Build the cabin', x0: 0, x1: W, z0: cz0 + 1, z1: L, y0: deck, y1: deck + Z([2, 3, 6, 6, 6, 7, 8], S), mirror: M, colors: [P.secondary, P.primary], cx });
   b.fill({ label: 'Put on the cabin roof', x0: 0, x1: W, z0: cz0, z1: L, y0: cab, y1: cab + 1, maxLayers: 1, overhang: true, anyTop: true, mirror: M, colors: [P.primary, P.secondary], cx });
   const [mx, mw] = centred(W, W >= 4 ? 2 : 2);
-  b.fill({ label: 'Raise the mast', x0: mx, x1: mx + mw, z0: 2, z1: 3, y0: deck, y1: deck + [6, 9, 12, 15, 18, 21, 24][S], mirror: M, colors: [P.joint, P.secondary], cx });
+  b.fill({ label: 'Raise the mast', x0: mx, x1: mx + mw, z0: 2, z1: 3, y0: deck, y1: deck + Z([6, 9, 12, 15, 18, 21, 24], S), mirror: M, colors: [P.joint, P.secondary], cx });
   b.decorate(['antenna', 'fin', 'gem'], { x0: mx, x1: mx + mw, z0: 2, z1: 3 }, 1, 'Add the flag');
   return true;
 }
 
 function plane(b, S) {
   const P = b.pal;
-  const L = [6, 8, 10, 12, 14, 16, 18][S], fw = [1, 2, 2, 2, 4, 5, 6][S], span = [2, 3, 4, 5, 6, 7, 8][S], M = fw, cx = fw / 2;
-  const wz = Math.floor(L / 3), wd = [1, 2, 2, 3, 3, 3, 3][S];
+  const L = Z([6, 8, 10, 12, 14, 16, 18], S), fw = Z([1, 2, 2, 2, 4, 5, 6], S), span = Z([2, 3, 4, 5, 6, 7, 8], S), M = fw, cx = fw / 2;
+  const wz = Math.floor(L / 3), wd = Z([1, 2, 2, 3, 3, 3, 3], S);
   const inWing = (x, z) => z >= wz && z < wz + wd;
   const fus = b.fill({ label: 'Lay the fuselage and wings', x0: -span, x1: fw + span, z0: 0, z1: L, y0: 3, y1: 4, maxLayers: 1, floor: true, mirror: M,
     mask: (x, y, z) => (x >= 0 && x < fw) || inWing(x, z), colors: [P.secondary, P.primary], cx, cz: L / 2 });
   if (fus <= 3) return false;
   const wings = b.fill({ label: 'Strengthen the wings', x0: -span, x1: fw + span, z0: wz, z1: wz + wd, y0: 4, y1: 5, maxLayers: 1, overhang: true, mirror: M, colors: [P.secondary, P.primary], cx });
-  const body = b.fill({ label: 'Build the body', x0: 0, x1: fw, z0: 0, z1: L, y0: 4, y1: [5, 7, 7, 10, 10, 11, 12][S], mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
+  const body = b.fill({ label: 'Build the body', x0: 0, x1: fw, z0: 0, z1: L, y0: 4, y1: Z([5, 7, 7, 10, 10, 11, 12], S), mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
   if (body <= 4 || wings <= 4) return false;
   b.fill({ label: 'Add the landing gear', x0: 0, x1: 1, z0: 1, z1: 2, y0: 0, y1: 3, dir: 'down', mirror: M, colors: [P.joint], cx });
   b.fill({ label: 'Add the landing gear', x0: 0, x1: 1, z0: L - 3, z1: L - 2, y0: 0, y1: 3, dir: 'down', mirror: M, colors: [P.joint], cx });
@@ -814,7 +814,7 @@ function plane(b, S) {
   b.fill({ label: 'Add the cockpit', x0: 0, x1: fw, z0: 1, z1: 3, y0: body, y1: body + 3, maxLayers: 1, mirror: M, glass: true, keepColors: true, caps: true, face: 0, colors: g.length ? g : [P.secondary], cx });
   const stab = b.fill({ label: 'Add the tail wings', x0: -2, x1: fw + 2, z0: L - 2, z1: L, y0: body, y1: body + 1, maxLayers: 1, overhang: true, mirror: M, colors: [P.secondary, P.primary], cx });
   const [fx, fwid] = centred(fw, 2);
-  b.fill({ label: 'Add the tail fin', x0: fx, x1: fx + fwid, z0: L - 2, z1: L, y0: stab, y1: stab + [3, 6, 6, 9, 9, 11, 13][S], mirror: M, caps: true, face: 0, colors: [P.secondary, P.primary], cx });
+  b.fill({ label: 'Add the tail fin', x0: fx, x1: fx + fwid, z0: L - 2, z1: L, y0: stab, y1: stab + Z([3, 6, 6, 9, 9, 11, 13], S), mirror: M, caps: true, face: 0, colors: [P.secondary, P.primary], cx });
   b.decorate(['rotor', 'antenna'], { x0: 0, x1: fw, z0: 0, z1: 1 }, 1, 'Add the propeller');
   b.decorate(['panel', 'hinge'], { x0: -2, x1: fw + 2, z0: 2, z1: L - 2 }, 4, 'Add the wing flaps', { mirror: M });
   return true;
@@ -855,6 +855,18 @@ function ik(H, A, l1, l2, pole) {
   const a = (l1 * l1 - l2 * l2 + dl * dl) / (2 * dl), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
   const perp = V.norm(V.sub(pole, V.mul(dir, V.dot(pole, dir))));
   return V.add(V.add(H, V.mul(dir, a)), V.mul(perp, h));
+}
+
+let ZSEED = 0;
+// Each build nudges the size of its parts up or down one step, so two builds at the same size differ in proportion.
+function Z(a, S) {
+  if (S < 1 || !ZSEED) return a[S];
+  let h = ZSEED;
+  for (const v of a) h = Math.imul(h ^ (v * 7919 + 13), 0x45d9f3b) >>> 0;
+  h ^= h >>> 15;
+  const r = (h % 10) / 10;
+  const j = r < 0.25 ? -1 : r > 0.75 ? 1 : 0;
+  return a[Math.max(0, Math.min(a.length - 1, S + j))];
 }
 
 function posedMech(b, S) {
@@ -971,12 +983,15 @@ function posedMech(b, S) {
   // Arms: pose each arm in the torso frame (pitch forward / roll outward).
   const armDir = (s, roll, pit) => V.norm(V.add(V.add(V.mul(right, s * Math.sin(roll)), V.mul(up, -Math.cos(roll) * Math.cos(pit))), V.mul(back, -Math.cos(roll) * Math.sin(pit))));
   const arms = {};
+  // Four stances: gun and shield, twin guns, sword raised, or a double guard.
+  const armMode = Math.floor(b.rand() * 4);
+  const typeOf = s => (armMode === 1 ? 'gun' : armMode === 2 ? (s === side ? 'blade' : 'shield') : armMode === 3 ? 'shield' : s === -side ? 'gun' : 'shield');
   for (const s of [-1, 1]) {
-    const gun = s === -side;
-    const u = gun ? armDir(s, R(0.25, 0.5), R(0.5, 0.9)) : armDir(s, R(0.3, 0.7), R(-0.2, 0.3));
+    const type = typeOf(s), gun = type === 'gun';
+    const u = type === 'blade' ? armDir(s, R(0.5, 0.9), R(1.0, 1.4)) : gun ? armDir(s, R(0.25, 0.5), R(0.5, 0.9)) : armDir(s, R(0.3, 0.7), R(-0.2, 0.3));
     const el = V.add(shoulders[s], V.mul(u, 2.6));
-    const f = gun ? armDir(s, R(0.0, 0.2), R(1.3, 1.6)) : armDir(s, R(0.1, 0.3), R(0.6, 1.0));
-    arms[s] = { elbow: el, wrist: V.add(el, V.mul(f, 2.5)), u, f, gun };
+    const f = type === 'blade' ? armDir(s, R(0.1, 0.4), R(1.9, 2.4)) : gun ? armDir(s, R(0.0, 0.2), R(1.3, 1.6)) : armDir(s, R(0.1, 0.3), R(0.6, 1.0));
+    arms[s] = { elbow: el, wrist: V.add(el, V.mul(f, 2.5)), u, f, gun, type };
   }
   run('Build the upper arms', ids => { for (const s of [-1, 1]) bone(ids, T.limb2, T.limb, shoulders[s], arms[s].elbow, V.mul(back, 1)); });
   run('Snap on the elbow joints', ids => { for (const s of [-1, 1]) ids.push(mk(ball, arms[s].elbow, [0, 0, 0, 1])); });
@@ -993,7 +1008,10 @@ function posedMech(b, S) {
   run('Add the weapon and the shield', ids => {
     for (const s of [-1, 1]) {
       const A = arms[s];
-      if (A.gun) {
+      if (A.type === 'blade') {
+        const c = V.add(A.wrist, V.mul(A.f, 1.1));
+        for (let i = 0; i < 3 + (S >> 1); i++) ids.push(mk(i < 1 ? T.rod : blade, V.add(c, V.mul(A.f, 1.5 + i * 1.2)), frameQuat(A.f, back)));
+      } else if (A.gun) {
         const c = V.add(A.wrist, V.mul(A.f, 1.1));
         for (let i = 0; i < Math.min(4, 2 + (S >> 1)); i++) ids.push(mk(i < 2 ? T.rod : blade, V.add(c, V.mul(A.f, 1.5 + i * 1.2)), frameQuat(A.f, back)));
       } else {
@@ -1027,7 +1045,7 @@ function posedMech(b, S) {
     }
   });
   if (S >= 2) run('Clip on the armour plates', ids => {
-    const n = [0, 0, 4, 6, 8, 10, 12][S];
+    const n = Z([0, 0, 4, 6, 8, 10, 12], S);
     const bones = [];
     for (const s of [-1, 1]) {
       const L = legs[s];
@@ -1100,7 +1118,7 @@ export function analyze(parts) {
 // Creative detail pass: cover exposed top studs with parts the model hasn't used yet, in mirrored pairs and stacks,
 // so bigger sizes use more kinds of parts instead of only more of the same ones.
 function greeble(b, S) {
-  const budget = [0, 0, 6, 12, 20, 30, 40][S];
+  const budget = Z([0, 0, 6, 12, 20, 30, 40], S);
   if (!budget || !b.pieces.length) return;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const p of b.pieces) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + p.w); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z + p.d); }
@@ -1147,7 +1165,7 @@ function finish(b, S) {
   for (const p of b.pieces) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + p.w); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z + p.d); }
   greeble(b, S);
   const area = { x0, x1, z0, z1 };
-  const n = [1, 2, 4, 6, 8, 10, 12][S];
+  const n = Z([1, 2, 4, 6, 8, 10, 12], S);
   b.decorate(['hinge', 'panel'], area, n, 'Add the hinged flaps and panels', { mirror: x0 + x1 });
   b.decorate(['pipe', 'conn', 'gear', 'pad'], area, n, 'Add the pipes and joints', { mirror: x0 + x1 });
   b.decorate(['hinge', 'panel', 'pipe', 'conn', 'gear', 'pad'], area, 1, 'Add one last detail');
@@ -1155,6 +1173,13 @@ function finish(b, S) {
 
 export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } = {}) {
   const inv = buildInventory(parts);
+  // Different seeds hand the main colours different jobs, so one pile gives different-looking builds.
+  if (!parts.some(p => p.role)) {
+    const pr = makeRng(seed ^ 0x2545f491), pl = inv.palette, ks = ['primary', 'secondary', 'accent'].filter(k => pl[k]);
+    const cols = ks.map(k => pl[k]);
+    for (let i = cols.length - 1; i > 0; i--) { const j = Math.floor(pr() * (i + 1)); [cols[i], cols[j]] = [cols[j], cols[i]]; }
+    ks.forEach((k, i) => { pl[k] = cols[i]; });
+  }
   const studCount = inv.types.reduce((s, t) => s + t.count, 0);
   const autoS = studCount < 20 ? 0 : studCount < 50 ? 1 : studCount < 180 ? 2 : studCount < 450 ? 3 : studCount < 900 ? 4 : studCount < 1800 ? 5 : 6;
   const maxS = size === 'auto' ? autoS : Math.max(0, Math.min(6, +size));
@@ -1179,6 +1204,7 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
       let best = null;
       for (const plan of [...new Set(order)]) {
         for (let S = maxS; S >= 0; S--) {
+          ZSEED = plan === "dino" ? 0 : (seed * 2654435761 + tryN * 40503) >>> 0 || 1;
           const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length + tryN * 977));
           b.S = S;
           const ok = PLAN_FN[plan](b);
