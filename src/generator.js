@@ -909,9 +909,15 @@ function posedMech(b, S) {
   const P = b.pal, I = [0, 0, 0, 1];
   const uniq = arr => [...new Map(arr.filter(Boolean).map(c => [c.id, c])).values()];
   const greys = uniq(b.types.filter(t => /Gray|Grey|Black/.test(t.color.name) && !t.color.trans && t.count >= 4).map(t => t.color));
-  const frame = P.joint || greys[0] || P.secondary, frame2 = greys.find(c => c.id !== frame.id) || frame;
+  // Five mech types, each from a different builder tradition.
+  const arch = globalThis.__arch || pk(['frame', 'frame', 'ronin', 'trooper', 'gundam', 'squad']);
+  const black = b.types.find(t => t.color.name === 'Black' && t.count >= 4)?.color;
+  let frame = P.joint || greys[0] || P.secondary, frame2 = greys.find(c => c.id !== frame.id) || frame;
+  if (arch === 'ronin' && black) { frame2 = black; }
   const pool = uniq([P.primary, P.secondary, P.accent]).filter(c => c.id !== frame.id && c.id !== frame2.id);
-  const arm1 = pool.length ? pk(pool) : P.primary, arm2 = pool.find(c => c.id !== arm1.id) || frame2;
+  const light = pool.find(c => /White/.test(c.name));
+  let arm1 = arch === 'ronin' && light ? light : pool.length ? pk(pool) : P.primary, arm2 = pool.find(c => c.id !== arm1.id) || frame2;
+  if (arch === 'trooper') arm2 = arm1;
   const pop = uniq([P.accent, ...pool]).find(c => c.id !== arm1.id && c.id !== arm2.id) || arm2;
   const eyeT = b.types.find(t => t.count >= 1 && t.color.trans && t.shape === 'round' && t.L === 1 && t.h === 1) || take('round', 1, 1, 1, [pop]);
   if (!take('round', 1, 1, 3, [frame]) || !take('box', 2, 2, 3, [frame]) || !take('round', 2, 2, 1, [frame])) return false;
@@ -932,8 +938,9 @@ function posedMech(b, S) {
 
   // ---- Pose ----
   const side = sg(), stride = R(0.8, 2.2) * sc, wide = R(0.3, 1.3) * sc, crouch = R(0, 0.9) * sc;
-  const heavy = rnd() < 0.3, legStyle = heavy ? 'chunky' : pk(['frame', 'frame', 'long', 'chunky']);
-  const legK = legStyle === 'long' ? 1.35 : legStyle === 'chunky' ? 0.9 : 1;
+  const heavy = arch === 'trooper' || arch === 'squad' || (arch === 'frame' && rnd() < 0.3);
+  const legStyle = arch === 'ronin' || arch === 'gundam' || arch === 'trooper' ? 'chunky' : arch === 'squad' ? 'frame' : heavy ? 'chunky' : pk(['frame', 'frame', 'long', 'chunky']);
+  const legK = (legStyle === 'long' ? 1.35 : legStyle === 'chunky' ? 0.9 : 1) * (arch === 'trooper' ? 0.75 : arch === 'squad' ? 0.8 : arch === 'gundam' ? 1.25 : 1);
   const l1 = 3.2 * sc * legK, l2 = 3.2 * sc * legK, hipY = 1.0 + (l1 + l2) * 0.9 - crouch, P0 = [0, hipY, 0];
   const legs = {};
   for (const s of [-1, 1]) {
@@ -1071,7 +1078,7 @@ function posedMech(b, S) {
   });
   const sh = {};
   for (const s of [-1, 1]) sh[s] = at(Cc, 1.4, 0, s * 2.6 * wsc);
-  const pod = heavy ? pk(['shield', 'block']) : pk(['drum', 'drum', 'block', 'pylon']);
+  const pod = arch === 'trooper' ? 'shield' : arch === 'squad' ? 'block' : arch === 'ronin' ? pk(['block', 'drum']) : arch === 'gundam' ? 'block' : heavy ? pk(['shield', 'block']) : pk(['drum', 'drum', 'block', 'pylon']);
   run('Build the shoulder pods', ids => {
     const hinge = deco(['hinge'], [frame, arm2]);
     for (const s of [-1, 1]) {
@@ -1099,7 +1106,7 @@ function posedMech(b, S) {
     }
   });
   // Arms and weapon.
-  const weapon = pk(['lance', 'hammer', 'cannon', 'blade', 'shield', 'twin']);
+  const weapon = { ronin: 'katana', trooper: 'minigun', gundam: 'rifleshield', squad: 'rifle' }[arch] || pk(['lance', 'hammer', 'cannon', 'blade', 'shield', 'twin']);
   const armDir = (s, roll, pit) => V.norm(V.add(V.add(V.mul(right, s * Math.sin(roll)), V.mul(up, -Math.cos(roll) * Math.cos(pit))), V.mul(back, -Math.cos(roll) * Math.sin(pit))));
   const arms = {};
   for (const s of [-1, 1]) {
@@ -1127,7 +1134,7 @@ function posedMech(b, S) {
       for (const o of [-0.6, 0, 0.6]) put(ids, take('round', 1, 1, 3, [frame2]), V.add(V.add(fist, V.mul(A.f, 1.1)), V.mul(fr, o)), Q(A.f, back));
     }
   });
-  const pack = weapon === 'cannon' || rnd() < 0.55;
+  const pack = weapon === 'cannon' || arch === 'squad' || (arch !== 'ronin' && rnd() < 0.55);
   const packC = at(Cc, 0.7, 1.9);
   if (pack) run('Build the backpack', ids => {
     for (let i = 0; i < 2; i++) put(ids, take('box', 4, 2, 3, [frame]) || take('box', 2, 2, 3, [frame]), at(packC, i * 1.2 - 0.6), Q(up, back), { w: 4, d: 2 });
@@ -1138,7 +1145,37 @@ function posedMech(b, S) {
   run(weapon === 'shield' ? 'Add the shield' : weapon === 'cannon' ? 'Add the shoulder cannon' : 'Add the weapon', ids => {
     const s = -side, A = arms[s], grip = V.add(A.wr, V.mul(A.f, 0.8));
     const ax = V.norm(V.add(V.add(V.mul(up, 0.75), V.mul(fwdC, 0.35)), V.mul(right, -s * 0.35)));
-    if (weapon === 'lance' || weapon === 'hammer') {
+    const rifle = (AA, ss) => {
+      const g = V.add(AA.wr, V.mul(AA.f, 0.9)), d = V.norm(V.add(V.mul(fwdC, 0.9), V.mul(AA.f, 0.4))), q2 = Q(V.norm(V.cross(d, right)).some(Math.abs) ? V.norm(V.cross(right, d)) : up, d);
+      const gc = black || frame2;
+      for (const k of [-0.6, 1.4]) put(ids, take('box', 2, 1, 3, [gc]) || take('box', 2, 2, 3, [gc]), V.add(g, V.mul(d, k)), q2, { w: 1, d: 2 });
+      plate(ids, take('slope', 2, 1, 3, [gc]) || take('slope', 2, 2, 3, [gc]), V.add(g, V.mul(d, -2.2)), V.norm(V.cross(right, d)), V.mul(d, -1));
+      put(ids, take('box', 2, 1, 3, [pop, gc]) || take('box', 1, 1, 3, [gc]), V.add(V.add(g, V.mul(d, 0.6)), V.mul(V.norm(V.cross(right, d)), -1.2)), q2, { w: 1, d: 2 });
+      put(ids, take('box', 2, 1, 1, [frame]), V.add(V.add(g, V.mul(d, 0.4)), V.mul(V.norm(V.cross(right, d)), 0.8)), q2, { w: 1, d: 2 });
+      rod(ids, V.add(g, V.mul(d, 2.4)), V.add(g, V.mul(d, 2.4 + 3 * sc)), gc);
+    };
+    const shieldOn = A2 => {
+      const c = V.add(V.lerp(A2.el, A2.wr, 0.5), V.mul(right, side * 1.4));
+      const t = take('box', 6, 4, 1, [arm1]) || take('box', 4, 4, 1, [arm1]) || take('box', 4, 2, 1, [arm1]);
+      put(ids, t, c, Q(V.mul(right, side), A2.f), { w: t?.W || 4, d: t?.L || 6 });
+      plate(ids, take('slope', 2, 2, 3, [pop]), V.add(c, V.mul(right, side * 0.8)), V.mul(right, side), A2.f);
+    };
+    if (weapon === 'rifle' || weapon === 'rifleshield') { rifle(A, s); if (weapon === 'rifleshield') shieldOn(arms[side]); }
+    else if (weapon === 'katana') {
+      const kd = V.norm(V.add(V.add(V.mul(fwdC, 0.8), V.mul(up, -0.45)), V.mul(right, -s * 0.5))), kn = V.norm(V.cross(kd, up));
+      rod(ids, V.add(grip, V.mul(kd, -1.5)), V.add(grip, V.mul(kd, 0.8)), black || frame2);
+      put(ids, take('round', 2, 2, 1, [pop, frame]), V.add(grip, V.mul(kd, 1.0)), Q(kd, up));
+      const bt = take('box', 2, 1, 1, [frame]) || take('box', 1, 1, 1, [frame]);
+      const n = Math.round(4 * sc + 2);
+      for (let i = 0; i < n; i++) { const bend = V.mul(up, 0.04 * i * i * 0.3); put(ids, bt, V.add(V.add(grip, V.mul(kd, 2.2 + i * 1.9)), bend), Q(kn, kd), { w: 1, d: 2 }); }
+    } else if (weapon === 'minigun') {
+      const d = V.norm(V.add(V.mul(fwdC, 0.8), V.mul(A.f, 0.5))), base = V.add(grip, V.mul(d, 0.4));
+      put(ids, take('round', 2, 2, 3, [black || frame2]), base, Q(d, up));
+      const pr = V.norm(V.cross(d, up)), pu = V.cross(pr, d);
+      for (const [a, c] of [[0, 0.55], [0.48, -0.3], [-0.48, -0.3]]) rod(ids, V.add(V.add(base, V.mul(d, 1)), V.add(V.mul(pr, a), V.mul(pu, c))), V.add(V.add(base, V.mul(d, 1 + 5 * sc)), V.add(V.mul(pr, a), V.mul(pu, c))), black || frame2);
+      rings(ids, V.add(base, V.mul(d, 1 + 4 * sc)), d, 2, [frame, frame2]);
+      put(ids, take('box', 2, 2, 3, [arm2]), V.add(base, V.mul(pu, -1.6)), Q(d, up));
+    } else if (weapon === 'lance' || weapon === 'hammer') {
       rod(ids, V.add(grip, V.mul(ax, -3 * sc)), V.add(grip, V.mul(ax, (weapon === 'lance' ? 8 : 5) * sc)), frame2);
       const end = V.add(grip, V.mul(ax, (weapon === 'lance' ? 8 : 5) * sc));
       rings(ids, V.add(grip, V.mul(ax, 2.2 * sc)), ax, 2, [pop, arm2]);
@@ -1163,19 +1200,38 @@ function posedMech(b, S) {
         rings(ids, V.add(g, V.mul(bd, 0.9)), bd, 2, [pop, frame2]);
         for (let i = 0; i < 4 + (S >> 1); i++) put(ids, blade, V.add(g, V.mul(bd, 1.8 + i * 1.2)), Q(bd, back));
       }
-    } else {
-      const A2 = arms[side], c = V.add(V.lerp(A2.el, A2.wr, 0.5), V.mul(right, side * 1.4));
-      const t = take('box', 6, 4, 1, [arm1]) || take('box', 4, 4, 1, [arm1]) || take('box', 4, 2, 1, [arm1]);
-      put(ids, t, c, Q(V.mul(right, side), A2.f), { w: t?.W || 4, d: t?.L || 6 });
-      plate(ids, take('slope', 2, 2, 3, [pop]), V.add(c, V.mul(right, side * 0.8)), V.mul(right, side), A2.f);
-    }
+    } else shieldOn(arms[side]);
   });
   const hb = rotY(back, R(-0.4, 0.4)), hr = V.cross(up, hb), neck = at(Cc, 2.4);
-  const headType = pk(['visor', 'camera', 'knight', 'cyclops']);
+  const headType = { ronin: 'binocular', trooper: 'cockpit', gundam: 'vfin', squad: 'hoop' }[arch] || pk(['visor', 'camera', 'knight', 'cyclops']);
   run('Build the head', ids => {
     put(ids, take('round', 1, 1, 3, [frame2]), neck, Q(up, hb));
     const hc = V.add(neck, V.mul(up, 1.1)), hq = Q(up, hb);
-    if (headType === 'camera') {
+    if (headType === 'binocular') {
+      put(ids, take('box', 2, 2, 1, [arm1]), V.add(hc, V.mul(up, 0.9)), hq);
+      for (const o of [-0.95, 0.95]) put(ids, take('round', 2, 2, 3, [black || frame2]), V.add(V.add(hc, V.mul(hr, o)), V.mul(hb, -0.3)), Q(V.mul(hb, -1), up));
+      put(ids, take('slope', 2, 2, 3, [arm1]), V.add(hc, V.add(V.mul(up, 1.5), V.mul(hb, 0.6))), Q(up, hb));
+      const plume = take('slope', 1, 2, 3, [pop]) || take('slope', 2, 2, 3, [pop]);
+      put(ids, plume, V.add(hc, V.add(V.mul(up, 2.2), V.mul(hb, 0.4))), Q(V.norm(V.add(up, V.mul(hb, 0.8))), hb));
+    } else if (headType === 'vfin') {
+      put(ids, take('box', 2, 2, 3, [arm2]), hc, hq);
+      put(ids, take('box', 2, 1, 1, [eyeT?.color || pop]) || eyeT, V.add(hc, V.mul(hb, -1.05)), Q(V.mul(hb, -1), up), { w: 2, d: 1 });
+      const fin = take('box', 3, 1, 1, [P.accent && /Yellow/.test(P.accent.name) ? P.accent : pop]) || take('box', 2, 1, 1, [pop]);
+      for (const s of [-1, 1]) { const fd = V.norm(V.add(up, V.mul(hr, s * 0.9))); put(ids, fin, V.add(V.add(hc, V.mul(hb, -1.1)), V.add(V.mul(up, 0.7), V.mul(fd, 1.3))), Q(V.mul(hb, -1), fd), { w: 1, d: fin?.L || 3 }); }
+      put(ids, take('round', 1, 1, 1, [pop]), V.add(V.add(hc, V.mul(hb, -1.15)), V.mul(up, 0.7)), Q(V.mul(hb, -1), up));
+    } else if (headType === 'cockpit') {
+      const dc = at(Cc, 0.9, -1.7);
+      put(ids, take('round', 2, 2, 3, [pop]), dc, Q(fwdC, up));
+      put(ids, take('round', 2, 2, 1, [pop]), V.add(dc, V.mul(fwdC, 0.8)), Q(fwdC, up));
+      put(ids, take('box', 2, 2, 1, [arm1]), hc, hq);
+      put(ids, eyeT, V.add(hc, V.add(V.mul(up, 0.3), V.mul(hb, -0.9))), Q(V.mul(hb, -1), up));
+    } else if (headType === 'hoop') {
+      put(ids, take('box', 1, 1, 3, [frame2]), hc, hq);
+      put(ids, take('round', 1, 1, 1, [arm2]), V.add(hc, V.mul(hb, -0.6)), Q(V.mul(hb, -1), up));
+      const hcol = greys.find(c => !/Black/.test(c.name)) || frame;
+      chain(ids, at(Cc, 1.3, 1.2, -1.8 * wsc), at(Cc, 4.6, 1.4, 0), at(Cc, 1.3, 1.2, 1.8 * wsc), [hcol], 0);
+      plate(ids, take('slope', 2, 2, 3, [arm2]), at(Cc, 1.6, -1.5), up, V.norm(V.add(fwdC, V.mul(up, 0.3))));
+    } else if (headType === 'camera') {
       put(ids, take('round', 2, 2, 3, [frame]), hc, Q(hr, up));
       put(ids, eyeT, V.add(hc, V.mul(hb, -1.1)), Q(V.mul(hb, -1), up));
       put(ids, take('box', 2, 1, 1, [arm1]), V.add(hc, V.mul(up, 1.1)), hq, { w: 2, d: 1 });
@@ -1190,12 +1246,13 @@ function posedMech(b, S) {
       put(ids, eyeT, V.add(V.add(hc, V.mul(hb, -0.75)), V.mul(up, headType === 'cyclops' ? 0.1 : -0.3)), Q(V.mul(hb, -1), up));
       plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(hc, V.add(V.mul(up, 1.1), V.mul(hb, 0.2))), up, V.mul(hb, -1));
     }
-    if (rnd() < 0.55) {
+    if (arch === 'frame' && rnd() < 0.55) {
       const fin = take('box', 3, 1, 1, [arm1]) || take('box', 2, 1, 1, [arm1]);
       for (const s of [-1, 1]) { const fu = V.norm(V.add(up, V.mul(hr, s * 0.5))); put(ids, fin, V.add(V.add(hc, V.mul(hr, s * 1.1)), V.mul(fu, 1.4)), Q(V.mul(hb, 1), fu), { w: 1, d: fin?.L || 3 }); }
     }
   });
-  b.mechStyle = { pod, weapon, headType };
+  b.mechStyle = { arch, pod, weapon, headType };
+  b.species = 'm' + arch;
   let low = Infinity;
   for (const p of b.pieces) if (p.world) low = Math.min(low, p.world.y - (p.h || 3) * 0.2);
   if (isFinite(low)) for (const p of b.pieces) if (p.world) p.world.y -= low;
@@ -1515,6 +1572,7 @@ const CREATURE_SETS = {
   animal: ['dog', 'cat', 'horse', 'giraffe', 'bird', 'bunny', 'turtle', 'elephant', 'bear'],
 };
 const SPECIES = {
+  mframe: 'Frame mech', mronin: 'Ronin mech', mtrooper: 'Trooper mech', mgundam: 'Gundam-style mech', msquad: 'Squad mech',
   rex: 'T. rex', raptor: 'Raptor', sauropod: 'Long-neck', trike: 'Triceratops', stego: 'Stegosaurus', ankylo: 'Ankylosaurus', spino: 'Spinosaurus',
   brute: 'Brute', spider: 'Giant spider', scorpion: 'Scorpion', blob: 'Tentacle blob', serpent: 'Sea serpent', hydra: 'Three-headed hydra', cyclops: 'Cyclops', bug: 'Mega bug', dragon: 'Dragon',
   dog: 'Dog', cat: 'Cat', horse: 'Horse', giraffe: 'Giraffe', bird: 'Bird', bunny: 'Bunny', turtle: 'Turtle', elephant: 'Elephant', bear: 'Bear',
