@@ -152,8 +152,8 @@ export function generateTechnic(parts, { seed = 1, mode = 'surprise', size = 'au
     const ok = analyzeTechnic(parts).filter(o => o.score >= 2);
     kind = (ok.length ? ok : [{ kind: 'robot' }])[Math.floor(rand() * (ok.length || 1))].kind;
   }
-  const autoS = st.beamCount < 25 ? 0 : st.beamCount < 60 ? 1 : st.beamCount < 150 ? 2 : st.beamCount < 300 ? 3 : 4;
-  let S = size === 'auto' ? autoS : Math.max(0, Math.min(4, +size));
+  const autoS = st.beamCount < 25 ? 0 : st.beamCount < 60 ? 1 : st.beamCount < 150 ? 2 : st.beamCount < 300 ? 3 : st.beamCount < 500 ? 4 : st.beamCount < 800 ? 5 : 6;
+  let S = size === 'auto' ? autoS : Math.max(0, Math.min(6, +size));
   let out = null;
   for (; S >= 0; S--) {
     out = buildTechnic(st, kind, S, seed);
@@ -165,8 +165,8 @@ export function generateTechnic(parts, { seed = 1, mode = 'surprise', size = 'au
 function buildTechnic(st, kind, S, seed) {
   const rand = makeRng(seed * 17 + S);
   const T = TEMPLATES[kind];
-  const k = [0.7, 1, 1.35, 1.7, 2.1][S];
-  const layers = [3, 3, 4, 5, 6][S];
+  const k = [0.7, 1, 1.35, 1.7, 2.1, 2.45, 2.8][S];
+  const layers = [3, 3, 4, 5, 6, 7, 8][S];
   const mask = scaleMask(T.rows, k);
   const beams = st.beams.map(t => ({ ...t }));
   // Use L-beams sparingly: biggest first, and only on bigger models.

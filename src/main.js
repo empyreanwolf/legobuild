@@ -303,7 +303,7 @@ function shortName(n) { return n.length > 34 ? n.slice(0, 32) + '…' : n; }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
 // Show how many pieces each size would use, for this pile and this type of build.
-const SIZE_NAMES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge'];
+const SIZE_NAMES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Giant', 'Colossal'];
 function updateSizeLabels() {
   const b = state.build;
   if (!b) return;
