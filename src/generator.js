@@ -932,7 +932,9 @@ function posedMech(b, S) {
 
   // ---- Pose ----
   const side = sg(), stride = R(0.8, 2.2) * sc, wide = R(0.3, 1.3) * sc, crouch = R(0, 0.9) * sc;
-  const l1 = 3.2 * sc, l2 = 3.2 * sc, hipY = 1.0 + (l1 + l2) * 0.9 - crouch, P0 = [0, hipY, 0];
+  const heavy = rnd() < 0.3, legStyle = heavy ? 'chunky' : pk(['frame', 'frame', 'long', 'chunky']);
+  const legK = legStyle === 'long' ? 1.35 : legStyle === 'chunky' ? 0.9 : 1;
+  const l1 = 3.2 * sc * legK, l2 = 3.2 * sc * legK, hipY = 1.0 + (l1 + l2) * 0.9 - crouch, P0 = [0, hipY, 0];
   const legs = {};
   for (const s of [-1, 1]) {
     const fwd = s === side, foot = [s * (1.4 * sc + wide), 0.2, fwd ? -stride : stride * 0.6];
@@ -948,9 +950,27 @@ function posedMech(b, S) {
   const back = V.norm(V.sub(back0, V.mul(up, V.dot(back0, up)))), right = V.cross(up, back), fwdC = V.mul(back, -1);
   const at = (o, u, bk = 0, r = 0) => V.add(V.add(V.add(o, V.mul(up, u)), V.mul(back, bk)), V.mul(right, r));
   const Cc = V.add(S2, V.mul(up, 0.6));
-  const heavy = rnd() < 0.35, wsc = sc * R(0.9, 1.15) * (heavy ? 1.15 : 1);
+  const wsc = sc * R(0.9, 1.15) * (heavy ? 1.15 : 1);
   const blk = b.types.find(t => t.color.name === 'Black' && t.count >= 2) ? b.types.find(t => t.color.name === 'Black').color : frame2;
 
+  const blkT = c => take('box', 1, 1, 1, [c]) || take('round', 1, 1, 1, [c]);
+  const hz = [b.types.find(t => t.color.name === 'Yellow') ? b.types.find(t => t.color.name === 'Yellow').color : pop, blk];
+  // Frame cube: a 1x1 brick with a stud showing on one side.
+  const cube = (ids, pos, u, out, col = frame) => {
+    put(ids, take('box', 1, 1, 3, [col]) || take('box', 2, 2, 3, [col]), pos, Q(u, V.norm(V.cross(out, u)).some(v => v) ? V.norm(V.cross(out, u)) : [0, 0, 1]));
+    put(ids, take('round', 1, 1, 1, [col]), V.add(pos, V.mul(out, 0.65)), Q(out, u));
+  };
+  // Hazard panel: alternating stripes of 1x1 plates on a surface.
+  const hazard = (ids, c, along, normal, n = 4) => {
+    for (let i = 0; i < n; i++) put(ids, blkT(hz[i % 2]), V.add(c, V.mul(along, (i - (n - 1) / 2) * 1.0)), Q(normal, along));
+  };
+  // Y-shaped shin: two plates side by side with a pin across the top.
+  const fork = (ids, a, c, sx, col = frame2) => {
+    const d = V.norm(V.sub(c, a)), len = V.len(V.sub(c, a)), n = Math.max(1, Math.round(len / 2));
+    for (const o of [-0.6, 0.6]) for (let i = 0; i < n; i++) put(ids, take('box', 2, 1, 1, [col]) || take('box', 1, 1, 1, [col]), V.add(V.add(a, V.mul(d, (i + 0.5) * len / n)), V.mul(sx, o)), Q(sx, d), { w: 1, d: 2 });
+    put(ids, take('round', 1, 1, 3, [frame]), V.add(a, V.mul(d, len * 0.85)), Q(sx, d));
+    put(ids, take('round', 1, 1, 3, [col]), V.add(a, V.mul(d, len * 0.45)), Q(sx, d));
+  };
   run('Build the feet', ids => {
     for (const s of [-1, 1]) {
       const L = legs[s], yaw = s * R(0.05, 0.3), fq = Q([0, 1, 0], rotY([0, 0, 1], yaw)), fw = rotY([0, 0, -1], yaw);
@@ -964,14 +984,25 @@ function posedMech(b, S) {
       put(ids, ball(frame), L.ankle, I);
     }
   });
-  run('Build the shins', ids => {
+  run(legStyle === 'frame' ? 'Build the Y-shaped shins' : 'Build the shins', ids => {
     for (const s of [-1, 1]) {
       const L = legs[s], d = V.norm(V.sub(L.knee, L.ankle)), sideAx = [1, 0, 0], fw = V.norm(V.cross(sideAx, d));
-      rod(ids, L.ankle, L.knee);
       const m = V.lerp(L.ankle, L.knee, 0.5);
-      put(ids, take('box', 2, 2, 3, [arm1]), V.add(m, V.mul(fw, 0.9)), Q(d, V.mul(fw, -1)));
-      plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(V.add(m, V.mul(fw, 0.9)), V.mul(d, 1.2)), d, fw);
-      rings(ids, V.lerp(L.ankle, L.knee, 0.15), d, 2);
+      if (legStyle === 'frame') {
+        fork(ids, L.ankle, L.knee, sideAx);
+        if (rnd() < 0.5) plate(ids, take('slope', 2, 1, 3, [arm1]) || take('slope', 2, 2, 3, [arm1]), V.add(V.lerp(L.ankle, L.knee, 0.7), V.mul(fw, 0.8)), d, fw);
+      } else if (legStyle === 'long') {
+        rod(ids, L.ankle, L.knee);
+        const len = V.len(V.sub(L.knee, L.ankle)), n = Math.round(len * 0.55 / 0.42);
+        rings(ids, V.lerp(L.ankle, L.knee, 0.4), d, n, [frame, frame2, frame, s > 0 ? frame2 : frame]);
+        hazard(ids, V.add(V.lerp(L.ankle, L.knee, 0.78), V.mul(fw, 0.9)), d, fw, 3);
+      } else {
+        rod(ids, L.ankle, L.knee);
+        put(ids, take('box', 2, 2, 3, [arm1]), V.add(m, V.mul(fw, 0.9)), Q(d, V.mul(fw, -1)));
+        plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(V.add(m, V.mul(fw, 0.9)), V.mul(d, 1.2)), d, fw);
+        rings(ids, V.lerp(L.ankle, L.knee, 0.15), d, 2);
+        if (rnd() < 0.4) hazard(ids, V.add(V.lerp(L.ankle, L.knee, 0.35), V.mul(fw, 1.95)), d, fw, 2);
+      }
     }
   });
   run('Build the knees', ids => {
@@ -981,13 +1012,21 @@ function posedMech(b, S) {
       plate(ids, take('slope', 2, 2, 3, [arm2]) || take('slope', 2, 1, 3, [arm2]), V.add(L.knee, [0, 0.4, -1.1]), [0, 1, 0], [0, -0.2, -1]);
     }
   });
-  run('Build the thighs', ids => {
+  run(legStyle === 'long' ? 'Build the thighs' : 'Build the thigh blocks', ids => {
     for (const s of [-1, 1]) {
-      const L = legs[s], d = V.norm(V.sub(L.hip, L.knee));
+      const L = legs[s], d = V.norm(V.sub(L.hip, L.knee)), sx = [s, 0, 0], m = V.lerp(L.knee, L.hip, 0.5);
       rod(ids, L.knee, L.hip);
-      rings(ids, V.lerp(L.knee, L.hip, 0.5), d, 3);
-      const t = take('box', 3, 1, 1, [arm1]) || take('box', 2, 1, 1, [arm1]);
-      put(ids, t, V.add(V.lerp(L.knee, L.hip, 0.5), [s * 1.1, 0, 0]), Q([s, 0, 0], [0, 0, 1]), { w: t?.L || 3, d: 1 });
+      if (legStyle === 'long') {
+        rings(ids, m, d, 3);
+        const t = take('box', 3, 1, 1, [arm1]) || take('box', 2, 1, 1, [arm1]);
+        put(ids, t, V.add(m, [s * 1.1, 0, 0]), Q(sx, [0, 0, 1]), { w: t?.L || 3, d: 1 });
+      } else {
+        put(ids, take('box', 2, 2, 3, [legStyle === 'chunky' ? arm1 : frame]), m, Q(d, [0, 0, 1]));
+        put(ids, take('box', 2, 2, 3, [frame2]), V.add(m, V.mul(d, 1.2)), Q(d, [0, 0, 1]));
+        cube(ids, V.add(V.add(m, V.mul(d, 0.6)), V.mul(sx, 1.5)), d, sx, legStyle === 'chunky' ? frame : arm2);
+        cube(ids, V.add(V.add(m, V.mul(d, 0.6)), [0, 0, -1.5]), d, [0, 0, -1], frame2);
+        if (legStyle === 'chunky') plate(ids, take('slope', 2, 2, 3, [arm2]), V.add(m, [0, 0.2, -1.3]), d, [0, 0, -1]);
+      }
       put(ids, ball(frame), L.hip, I);
     }
   });
@@ -995,6 +1034,13 @@ function posedMech(b, S) {
     put(ids, take('box', 2, 2, 3, [frame2]), P0, Q([0, 1, 0], back0));
     for (const s of [-1, 1]) put(ids, take('round', 2, 2, 3, [arm2]) || take('round', 2, 2, 3, [frame]), V.add(P0, V.mul(rotY([1, 0, 0], twist * 0.3), s * 1.4 * sc)), Q([s, 0, 0], [0, 0, 1]));
     for (const s of [-1, 1]) plate(ids, take('slope', 2, 2, 3, [arm1]), V.add(P0, [s * 1.0 * sc, -0.6, -1.3]), [0, 1, 0.3], [s * 0.3, -0.4, -1]);
+    // Clip plates on top of the hips, with the clip ring showing.
+    for (const s of [-1, 1]) {
+      const c = V.add(P0, [s * 1.5 * sc, 1.0, 0.2]);
+      put(ids, take('box', 1, 1, 1, [frame]), c, Q([0, 1, 0], [0, 0, 1]));
+      put(ids, take('round', 1, 1, 1, [frame2]), V.add(c, [0, 0.45, 0.35]), Q([0, 0, 1], [0, 1, 0]));
+    }
+    cube(ids, V.add(P0, [0, 0, -1.3]), [0, 1, 0], [0, 0, -1], frame);
   });
   run('Build the curved spine', ids => {
     const n = Math.max(6, Math.round(spineLen / 0.45));
@@ -1066,12 +1112,15 @@ function posedMech(b, S) {
   run('Build the upper arms', ids => {
     for (const s of [-1, 1]) { const A = arms[s]; rod(ids, sh[s], A.el); rings(ids, V.lerp(sh[s], A.el, 0.35), A.u, 4, [frame, arm2, frame, frame2]); put(ids, ball(frame), A.el, I); }
   });
+  const hazardArms = rnd() < 0.4;
   run('Build the forearms and fists', ids => {
     for (const s of [-1, 1]) {
       const A = arms[s], q = Q(A.f, back);
       put(ids, take('box', 2, 2, 3, [frame2]), V.lerp(A.el, A.wr, 0.25), q);
       put(ids, take('box', 2, 2, 3, [arm1]), V.lerp(A.el, A.wr, 0.65), q);
       plate(ids, take('slope', 2, 2, 3, [arm2]) || take('slope', 2, 1, 3, [arm2]), V.add(V.lerp(A.el, A.wr, 0.5), V.mul(right, s * 1.1)), A.f, V.mul(right, s));
+      if (hazardArms) hazard(ids, V.add(V.lerp(A.el, A.wr, 0.65), V.mul(right, s * 1.1)), A.f, V.mul(right, s), 3);
+      cube(ids, V.add(V.lerp(A.el, A.wr, 0.25), V.mul(right, s * 1.1)), A.f, V.mul(right, s), frame);
       const fist = V.add(A.wr, V.mul(A.f, 0.7));
       put(ids, take('box', 2, 2, 3, [frame]), fist, q);
       const fr = V.norm(V.cross(A.f, back));
