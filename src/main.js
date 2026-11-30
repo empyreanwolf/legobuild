@@ -574,8 +574,8 @@ function buildSandbox(roles, mode, name) {
   const total = parts.reduce((n, p) => n + p.qty, 0);
   store.set('btb2:set:' + num, JSON.stringify({ set: { num, name: name || `Sandbox: ${roles.main}, ${roles.second}, ${roles.accent}`, year: '', img: '', numParts: total }, parts }));
   state.style = 'bricks'; state.styleChosen = true;
-  els.size.value = '2';
-  run({ sets: [num], mode, size: '2' });
+  els.size.value = '3';
+  run({ sets: [num], mode, size: '3' });
 }
 const sdef = { main: 'Blue', second: 'White', accent: 'Red', frame: 'Dark Bluish Gray' };
 for (const k of Object.keys(sdef)) {

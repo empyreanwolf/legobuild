@@ -933,25 +933,34 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
   let kind = mode;
   if (!KINDS[kind]) {
     const opts = analyze(parts).filter(o => o.score >= 2);
-    const pool = opts.length ? opts : [{ kind: 'robot' }];
+    // Small kinds make poor surprises when the pile is rich.
+    const rich = opts.filter(o => !(studCount >= 200 && (o.kind === 'blaster' || o.kind === 'boat')));
+    const pool = rich.length ? rich : opts.length ? opts : [{ kind: 'robot' }];
     kind = pool[Math.floor(rand0() * pool.length)].kind;
   }
   const attempt = k => {
     const plans = KINDS[k].plans;
-    const order = [plans[Math.floor(rand0() * plans.length)], ...[...plans].sort(() => rand0() - 0.5)];
-    let best = null;
-    for (const plan of [...new Set(order)]) {
-      for (let S = maxS; S >= 0; S--) {
-        const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length));
-        b.S = S;
-        const ok = PLAN_FN[plan](b);
-        if (ok) finish(b, S);
-        if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
-        if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
+    let champ = null;
+    // Retry with fresh seeds when a build comes out too small for its size: a rich pile should never give a stub.
+    for (let tryN = 0; tryN < 6; tryN++) {
+      const order = [plans[Math.floor(rand0() * plans.length)], ...[...plans].sort(() => rand0() - 0.5)];
+      let best = null;
+      for (const plan of [...new Set(order)]) {
+        for (let S = maxS; S >= 0; S--) {
+          const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length + tryN * 977));
+          b.S = S;
+          const ok = PLAN_FN[plan](b);
+          if (ok) finish(b, S);
+          if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
+          if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
+        }
+        if (best && !best.weak) break;
       }
-      if (best && !best.weak) break;
+      if (!champ || best.b.pieces.length > champ.b.pieces.length) champ = best;
+      const want = [8, 18, 34, 56, 85, 115, 145][champ.S];
+      if (!champ.weak && champ.b.pieces.length >= want) break;
     }
-    return best;
+    return champ;
   };
   let best = attempt(kind);
   // "Surprise me" that landed on a weak build tries the other good matches.
