@@ -161,3 +161,15 @@ dialog input { width: 100%; padding: 10px 12px; border: 2px solid var(--line); b
   .p-chip b { display: block; font-size: 11pt; }
 }
 @media print { .p-step img.shot { max-height: 78mm; object-fit: contain; } }
+
+.kinds { flex: 1 1 100%; display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.kind { flex: none; display: grid; gap: 1px; text-align: left; padding: 7px 12px 8px; border: 2px solid var(--line); border-radius: var(--r-sm); background: #fff; cursor: pointer; font-weight: 700; }
+.kind small { font-weight: 600; font-size: 0.75rem; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.kind .meter { display: inline-flex; gap: 2px; }
+.kind .meter i { width: 7px; height: 7px; border-radius: 2px; background: var(--paper-deep); }
+.kind .meter i.on { background: #2f9e44; }
+.kind[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.kind[aria-pressed="true"] small { color: #c9d6e2; }
+.kind:disabled { opacity: 0.45; cursor: not-allowed; }
+.kind.surprise { background: var(--brick); }
+.kind.surprise[aria-pressed="true"] { background: var(--ink); }

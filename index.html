@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Box to Bot: random robots and monsters from your LEGO box</title>
+  <title>Box to Bot: random builds from your LEGO box</title>
   <meta name="description" content="Type a LEGO set number and get a random robot or monster built from the bricks inside, with 3D step-by-step instructions." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -21,11 +21,6 @@
         <span class="sr">Set number</span>
         <input id="setnum" name="set" inputmode="text" placeholder="Set number from the box, e.g. 31058" required />
       </label>
-      <div class="seg" role="radiogroup" aria-label="What to build">
-        <label><input type="radio" name="mode" value="robot" /><span>Robot</span></label>
-        <label><input type="radio" name="mode" value="monster" /><span>Monster</span></label>
-        <label><input type="radio" name="mode" value="surprise" checked /><span>Surprise me</span></label>
-      </div>
       <label class="field size">
         <span class="sr">Size</span>
         <select id="size" name="size">
@@ -38,6 +33,7 @@
       </label>
       <button class="btn primary" id="build" type="submit">Build</button>
     </form>
+    <nav id="kinds" class="kinds" aria-label="What to build" hidden></nav>
   </header>
 
   <main class="stage">
@@ -45,7 +41,7 @@
       <div id="canvas" class="canvas"></div>
       <div id="empty" class="empty">
         <p class="empty-big">Type the number on your box.</p>
-        <p>We look up every brick in that set and snap together a robot or monster you can build from them. Every build is different.</p>
+        <p>We look up every brick in that set, show what it can build (robot, monster, animal, car, spaceship, house or blaster) and snap one together with step-by-step instructions. Every build is different.</p>
         <p class="hint">Try 31058, 10696 or 42115.</p>
       </div>
       <div id="status" class="status" role="status" aria-live="polite" hidden></div>

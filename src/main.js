@@ -1,5 +1,5 @@
 import './style.css';
-import { generate } from './generator.js';
+import { generate, analyze } from './generator.js';
 import { Viewer } from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -9,7 +9,7 @@ const els = {
   stepnum: $('stepnum'), steptotal: $('steptotal'), steplabel: $('steplabel'), callout: $('callout'),
   prev: $('prev'), next: $('next'), scrub: $('scrub'), partsum: $('partsum'), partlist: $('partlist'),
   reroll: $('reroll'), share: $('share'), reframe: $('reframe'), final: $('final'),
-  size: $('size'), realtoggle: $('realtoggle'), loading: $('loading'), print: $('print'), printout: $('printout'),
+  size: $('size'), kinds: $('kinds'), realtoggle: $('realtoggle'), loading: $('loading'), print: $('print'), printout: $('printout'),
   keydlg: $('keydlg'), keyform: $('keyform'), keyinput: $('keyinput'),
 };
 
@@ -78,7 +78,9 @@ async function run({ setNum, mode, seed, size }) {
     if (!state.data || state.data.set.num !== setNum) {
       setStatus(`Looking up set ${setNum}…`);
       state.data = await fetchSet(setNum);
+      state.kinds = analyze(state.data.parts);
     }
+    renderKinds();
     setStatus('Snapping bricks together…');
     await new Promise(r => setTimeout(r, 20));
     const build = generate(state.data.parts, { seed: state.seed, mode, size: state.size });
@@ -92,6 +94,29 @@ async function run({ setNum, mode, seed, size }) {
   } finally {
     els.build.disabled = false;
   }
+}
+
+const LEVEL = ['Missing parts', 'Tight fit', 'Good', 'Great'];
+function renderKinds() {
+  els.kinds.hidden = false;
+  const surprise = document.createElement('button');
+  surprise.type = 'button';
+  surprise.className = 'kind surprise';
+  surprise.innerHTML = '<span>Surprise me</span><small>Any good match</small>';
+  surprise.setAttribute('aria-pressed', String(state.mode === 'surprise'));
+  surprise.onclick = () => run({ setNum: state.setNum, mode: 'surprise' });
+  const chips = state.kinds.map(k => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kind';
+    b.disabled = k.score === 0;
+    b.title = k.why;
+    b.setAttribute('aria-pressed', String(state.mode === k.kind));
+    b.innerHTML = `<span>${k.label}</span><small><span class="meter">${[1, 2, 3].map(i => `<i class="${k.score >= i ? 'on' : ''}"></i>`).join('')}</span>${k.score ? LEVEL[k.score] : escapeHtml(k.why)}</small>`;
+    b.onclick = () => run({ setNum: state.setNum, mode: k.kind });
+    return b;
+  });
+  els.kinds.replaceChildren(surprise, ...chips);
 }
 
 function show() {
@@ -184,7 +209,6 @@ function updateUrl() {
   history.replaceState(null, '', u);
 }
 
-function currentMode() { return new FormData(els.form).get('mode') || 'surprise'; }
 
 els.form.addEventListener('submit', e => {
   e.preventDefault();
@@ -200,9 +224,9 @@ els.form.addEventListener('submit', e => {
   const n = normalize(raw);
   if (!n) return;
   els.setnum.value = n;
-  run({ setNum: n, mode: currentMode() });
+  run({ setNum: n, mode: state.setNum === n ? state.mode : 'surprise' });
 });
-els.reroll.addEventListener('click', () => run({ setNum: state.setNum, mode: currentMode() }));
+els.reroll.addEventListener('click', () => run({ setNum: state.setNum, mode: state.mode }));
 els.realtoggle.addEventListener('click', () => {
   state.real = !state.real;
   store.set('btb:real', state.real ? 'on' : 'off');
@@ -266,8 +290,6 @@ document.addEventListener('keydown', e => {
 const q = new URLSearchParams(location.search);
 if (q.get('set')) {
   const mode = q.get('mode') || 'surprise';
-  const r = els.form.querySelector(`input[name=mode][value=${CSS.escape(mode)}]`);
-  if (r) r.checked = true;
   els.setnum.value = q.get('set');
   if (q.get('size')) els.size.value = q.get('size');
   run({ setNum: normalize(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined, size: q.get('size') || 'auto' });

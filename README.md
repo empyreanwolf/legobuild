@@ -1,6 +1,6 @@
 # Box to Bot
 
-Type a LEGO set number and get a random robot or monster built only from the bricks in that box, with 3D step-by-step instructions.
+Type a LEGO set number: the app checks which builds the box can make (robot, monster, animal, car, spaceship, house, blaster), rates each, and builds a random one from only those bricks, with 3D step-by-step instructions.
 
 - Parts lists come from the [Rebrickable API](https://rebrickable.com/api/).
 - Body plans: walker robot, tank-bot, four-legged beast, crawler, blob monster.
