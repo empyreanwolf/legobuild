@@ -70,6 +70,39 @@ function technicAngled(angle, sgn) {
   const arms = [new THREE.BoxGeometry(0.42, 0.14, L), new THREE.BoxGeometry(0.14, 0.42, L)].map(g => { g = g.toNonIndexed(); g.translate(0, 0, L / 2 + 0.2); g.applyQuaternion(q); return g; });
   return mergeClean([hub, pin, ...arms]);
 }
+// Armour plate hugging the outside face of a beam layer (sgn = direction toward the beams), with pegs.
+function technicPanel(w, h, sgn) {
+  const r = 0.14, W = w - 0.1, Hh = h - 0.1, sh = new THREE.Shape();
+  const x0 = -W / 2, y0 = -Hh / 2;
+  sh.moveTo(x0 + r, y0); sh.lineTo(x0 + W - r, y0); sh.quadraticCurveTo(x0 + W, y0, x0 + W, y0 + r);
+  sh.lineTo(x0 + W, y0 + Hh - r); sh.quadraticCurveTo(x0 + W, y0 + Hh, x0 + W - r, y0 + Hh);
+  sh.lineTo(x0 + r, y0 + Hh); sh.quadraticCurveTo(x0, y0 + Hh, x0, y0 + Hh - r);
+  sh.lineTo(x0, y0 + r); sh.quadraticCurveTo(x0, y0, x0 + r, y0);
+  const slab = new THREE.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 4 });
+  slab.translate(0, 0, -0.11 + sgn * -0.0);
+  const gs = [slab];
+  for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) gs.push(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 12).rotateX(Math.PI / 2).translate(-w / 2 + 0.5 + i, -h / 2 + 0.5 + j, sgn * 0.45));
+  return mergeClean(gs);
+}
+function technicConn(sgn) {
+  const hub = new THREE.CylinderGeometry(0.34, 0.34, 0.5, 16).rotateX(Math.PI / 2);
+  const bar = new THREE.CylinderGeometry(0.2, 0.2, 1.3, 12).rotateZ(Math.PI / 2);
+  const pin = new THREE.CylinderGeometry(0.22, 0.22, 0.9, 12).rotateX(Math.PI / 2).translate(0, 0, sgn * 0.7);
+  return mergeClean([hub, bar, pin]);
+}
+function technicHinge(sgn) {
+  const base = new THREE.BoxGeometry(0.9, 0.5, 0.5).translate(0, 0.2, 0);
+  const barrel = new THREE.CylinderGeometry(0.2, 0.2, 0.9, 14).rotateZ(Math.PI / 2).translate(0, 0.62, -sgn * 0.1);
+  const flap = new THREE.BoxGeometry(0.9, 0.14, 1.1).translate(0, 0, -sgn * 0.55).rotateX(sgn * 0.6).translate(0, 0.7, -sgn * 0.1);
+  const pin = new THREE.CylinderGeometry(0.22, 0.22, 0.9, 12).rotateX(Math.PI / 2).translate(0, 0, sgn * 0.7);
+  return mergeClean([base, barrel, flap, pin]);
+}
+function technicPipe() {
+  const a = new THREE.CylinderGeometry(0.22, 0.22, 1.4, 14).translate(0, 0.9, 0);
+  const b = new THREE.CylinderGeometry(0.34, 0.3, 0.3, 14).translate(0, 1.65, 0);
+  const c = new THREE.CylinderGeometry(0.22, 0.22, 0.9, 12).rotateX(Math.PI / 2).translate(0, 0, 0);
+  return mergeClean([a, b, c]);
+}
 // Gear: teeth around the pitch circle (radius = teeth / 16 studs), with an axle hole.
 function technicGear(teeth) {
   const r = teeth / 16, ro = r + 0.07, ri = Math.max(0.2, r - 0.09), s = new THREE.Shape();
@@ -90,7 +123,7 @@ function technicGear(teeth) {
 const cache = new Map();
 // Returns { body, full } geometries centred on the piece's footprint.
 function pieceGeometry(p) {
-  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L, p.rotY, p.R, p.ax, p.ay, p.dx, p.dy, p.s, p.t, p.teeth, p.angle, p.sgn].join('|');
+  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L, p.rotY, p.R, p.ax, p.ay, p.dx, p.dy, p.s, p.t, p.teeth, p.angle, p.sgn, p.deco2].join('|');
   if (cache.has(key)) return cache.get(key);
   const H = p.h * PH - GAP;
   let body, extra = [];
@@ -101,6 +134,14 @@ function pieceGeometry(p) {
     body = technicBent(p.s, p.t);
   } else if (p.shape === 'tang') {
     body = technicAngled(p.angle, p.sgn);
+  } else if (p.shape === 'tpanel') {
+    body = technicPanel(p.w, p.h, p.sgn);
+  } else if (p.shape === 'tconn') {
+    body = technicConn(p.sgn);
+  } else if (p.shape === 'thinge') {
+    body = technicHinge(p.sgn);
+  } else if (p.shape === 'tpipe') {
+    body = technicPipe();
   } else if (p.shape === 'tgear') {
     body = technicGear(p.teeth);
   } else if (p.shape === 'tbeam') {
@@ -168,6 +209,32 @@ function decoGeometry(p) {
       const b = new THREE.BoxGeometry(0.25, 0.08, 1.8).translate(0, 0.2 - H / 2, 0).toNonIndexed();
       [a, b].forEach(g => g.deleteAttribute('uv'));
       return mergeGeometries([a, b]);
+    }
+    case 'hinge': {
+      const base = new THREE.BoxGeometry(0.9, 0.3, 0.6).translate(0, 0.15 - H / 2, -0.1).toNonIndexed();
+      const barrel = new THREE.CylinderGeometry(0.17, 0.17, 0.9, 14).rotateZ(Math.PI / 2).translate(0, 0.38 - H / 2, 0.22).toNonIndexed();
+      const flap = new THREE.BoxGeometry(0.9, 0.12, 0.7).translate(0, 0.06, 0.35).rotateX(-0.9).translate(0, 0.4 - H / 2, 0.22).toNonIndexed();
+      [base, barrel, flap].forEach(g => g.deleteAttribute('uv'));
+      return mergeGeometries([base, barrel, flap]);
+    }
+    case 'conn': {
+      const a = new THREE.CylinderGeometry(0.3, 0.3, 0.5, 16).translate(0, 0.25 - H / 2, 0).toNonIndexed();
+      const b = new THREE.CylinderGeometry(0.2, 0.2, 0.9, 12).rotateZ(Math.PI / 2).translate(0, 0.5 - H / 2, 0).toNonIndexed();
+      [a, b].forEach(g => g.deleteAttribute('uv'));
+      return mergeGeometries([a, b]);
+    }
+    case 'pipe': {
+      const a = new THREE.CylinderGeometry(0.2, 0.2, 1.3, 14).translate(0, 0.65 - H / 2, 0).toNonIndexed();
+      const b = new THREE.CylinderGeometry(0.3, 0.3, 0.25, 14).translate(0, 1.4 - H / 2, 0).toNonIndexed();
+      [a, b].forEach(g => g.deleteAttribute('uv'));
+      return mergeGeometries([a, b]);
+    }
+    case 'gear': {
+      const g = technicGear(8); g.rotateX(-Math.PI / 2); g.translate(0, 0.25 - H / 2, 0); return g;
+    }
+    case 'pad': { const g = new THREE.BoxGeometry(0.95, 0.3, 0.95); g.translate(0, 0.15 - H / 2, 0); return g; }
+    case 'panel': {
+      const g = new THREE.BoxGeometry(0.9, 0.12, 0.9).translate(0, 0.06, 0).rotateX(-0.55).translate(0, 0.45 - H / 2, 0); return g;
     }
     case 'limb': { const g = new THREE.CapsuleGeometry(0.2, 0.7, 4, 10); g.translate(0, 0.55 - H / 2, 0); return g; }
     case 'dish': { const g = new THREE.CylinderGeometry(0.75, 0.3, 0.2, 24); g.translate(0, 0.1 - H / 2, 0); return g; }
@@ -302,6 +369,8 @@ export class Viewer {
         if (p.shape === 'tL') { x0 = gp.x - 0.5 - (p.dx < 0 ? p.ax - 1 : 0); x1 = gp.x + 0.5 + (p.dx > 0 ? p.ax - 1 : 0); y0 = gp.y - 0.5 - (p.dy < 0 ? p.ay - 1 : 0); y1 = gp.y + 0.5 + (p.dy > 0 ? p.ay - 1 : 0); }
         if (p.shape === 'tbent') { const a = (53.5 * Math.PI) / 180; x0 = gp.x - p.s + 0.5; x1 = gp.x + (p.t - 1) * Math.cos(a) + 0.5; y0 = gp.y - 0.5; y1 = gp.y + (p.t - 1) * Math.sin(a) + 0.5; }
         if (p.shape === 'tang') y1 += 2;
+        if (p.shape === 'thinge' || p.shape === 'tpipe') y1 += 1.5;
+        if (p.shape === 'tpanel') { x0 = gp.x - p.w / 2; x1 = gp.x + p.w / 2; y0 = gp.y - p.h / 2; y1 = gp.y + p.h / 2; }
         box.expandByPoint(new THREE.Vector3(x0, y0, p.z));
         box.expandByPoint(new THREE.Vector3(x1, y1, p.z + 1));
       } else {

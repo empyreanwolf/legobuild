@@ -114,8 +114,18 @@ export function technicStock(parts) {
   // Angled connectors: "Technic Axle and Pin Connector Angled #4 - 135°" -> pin on one end, axle angled off it.
   const angled = parts.filter(p => /Connector Angled/i.test(p.name))
     .map(p => { const m = p.name.match(/([\d.]+)°/); return { ...mk(p), angle: m ? +m[1] : 90 }; });
+  const fam = re => parts.filter(p => re.test(p.name)).map(mk);
+  const connectors = fam(/pin connector|axle connector|technic bush|driving ring|towball|steering/i).filter(t => !/angled/i.test(t.name));
+  const hinges = fam(/^hinge|arm mechanical/i);
+  const pipes = fam(/hose|nozzle|engine (cylinder|piston)|^tap\b|binocular/i);
+  const panels = parts.filter(p => /panel|fairing/i.test(p.name) && !/^panel \d.*(sticker)/i.test(p.name)).map(p => {
+    const m = p.name.match(/(\d+) x (\d+)/); let w = m ? +m[1] : 3, h = m ? +m[2] : 2;
+    if (!m && /curved/i.test(p.name)) { w = 2; h = 3; }
+    if (w < h) [w, h] = [h, w];
+    return { ...mk(p), pw: Math.min(4, w), ph: Math.max(1, Math.min(3, h)) };
+  });
   return {
-    inv, beams, pins, wheels, axles, lbeams, bents, gears, angled,
+    inv, beams, pins, wheels, axles, lbeams, bents, gears, angled, connectors, hinges, pipes, panels,
     beamCount: beams.reduce((n, t) => n + t.count, 0),
     pinCount: pins.reduce((n, t) => n + t.count, 0),
     wheelCount: Math.max(wheels.filter(d => /tyre|tire/i.test(d.name)).reduce((n, d) => n + d.count, 0), 0) || wheels.reduce((n, d) => n + d.count, 0),
@@ -458,9 +468,55 @@ function buildTechnic(st, kind, S, seed) {
     }
   }
 
-  // Angled connectors: pin end in a top-edge beam hole on the outer layers, axle end angled up (horns, antennae, ears).
-  if (st.angled.length && layers >= 3 && S >= 1) {
-    const ang = st.angled.map(t => ({ ...t }));
+  // Detail parts: armour panels on the outer faces, then angled connectors, hinges and pipes on the top edge,
+  // and pin connectors as bolts on the sides. All go on in left/right pairs.
+  const outerZ = [0, layers - 1];
+  if (layers >= 3 && S >= 1) {
+    const panels = st.panels.map(t => ({ ...t })).sort((a, b) => b.count - a.count);
+    const used = new Set();
+    const idxs = [];
+    for (const t of panels) {
+      if (t.count < 2 || idxs.length >= (S >= 3 ? 4 : 2)) continue;
+      let found = null;
+      for (let h = Math.min(t.ph, 3); h >= 2 && !found; h--) for (let w = Math.min(t.pw, 3); w >= 1 && !found; w--) {
+        for (let y = H - 1 - h; y >= 0 && !found; y--) for (let x = 0; x + w <= W && !found; x++) {
+          let good = true;
+          for (const z of outerZ) for (let i = 0; i < w && good; i++) for (let j = 0; j < h; j++) { const k2 = key(x + i, y + j, z); if (!occ.has(k2) || used.has(k2)) { good = false; break; } }
+          if (good) found = { x, y, w, h };
+        }
+      }
+      if (!found) continue;
+      t.count -= 2;
+      for (const z of outerZ) {
+        for (let i = 0; i < found.w; i++) for (let j = 0; j < found.h; j++) used.add(key(found.x + i, found.y + j, z));
+        pieces.push({ tech: true, shape: 'tpanel', num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, x: found.x, y: found.y, z: z === 0 ? -1 : layers, w: found.w, h: found.h, d: 1, sgn: z === 0 ? 1 : -1, studs: false });
+        idxs.push(pieces.length - 1);
+      }
+    }
+    if (idxs.length) steps.push({ label: 'Clip on the armour panels', pieces: idxs });
+
+    // Pin connectors as bolts on the outside, on free spots of the outer layers.
+    const conn = st.connectors.map(t => ({ ...t })).sort((a, b) => b.count - a.count);
+    const bolts = [];
+    for (let n = 0; n < (S >= 3 ? 2 : 1); n++) {
+      const t = conn.find(c => c.count >= 2); if (!t) break;
+      let spot = null;
+      for (let y = H - 1; y >= 0 && !spot; y--) for (let x = W - 1; x >= 0 && !spot; x--) {
+        if (outerZ.every(z => occ.has(key(x, y, z)) && !used.has(key(x, y, z)))) spot = [x, y];
+      }
+      if (!spot) break;
+      t.count -= 2;
+      for (const z of outerZ) {
+        used.add(key(spot[0], spot[1], z));
+        pieces.push({ tech: true, shape: 'tconn', num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, x: spot[0], y: spot[1], z: z === 0 ? -1 : layers, w: 1, h: 1, d: 1, sgn: z === 0 ? 1 : -1, studs: false });
+        bolts.push(pieces.length - 1);
+      }
+    }
+    if (bolts.length) steps.push({ label: 'Snap in the pin connectors', pieces: bolts });
+  }
+
+  // Angled connectors, hinges and pipes: pin end in a top-edge beam hole on the layers just outside the core.
+  if (layers >= 3 && S >= 1) {
     const zs = [coreLo - 1, coreHi + 1].filter(z => z >= 0 && z < layers);
     if (zs.length === 2) {
       const tops = [];
@@ -468,25 +524,32 @@ function buildTechnic(st, kind, S, seed) {
         if (occ.has(key(cx, cy, zs[0] < mid ? zs[0] + 1 : zs[0] - 1))) { tops.push([cx, cy]); break; }
       }
       tops.sort((a, b) => b[1] - a[1] || Math.abs(a[0] - W / 2) - Math.abs(b[0] - W / 2));
-      const idxs = [];
-      let pairs = Math.min(S >= 3 ? 3 : 2, 3);
-      for (const [cx, cy] of tops) {
-        if (pairs <= 0) break;
-        const ok = zs.every(z => {
-          const nz = z < mid ? z + 1 : z - 1;
-          return occ.has(key(cx, cy, nz)) && !occ.has(key(cx, cy, z)) && !occ.has(key(cx, cy + 1, nz)) &&
-            !pieces.some(q => q.shape === 'tpin' && q.x === cx && q.y === cy && q.z === Math.max(z, nz));
-        });
-        const t = ang.slice().sort((a, b) => b.count - a.count).find(a => a.count >= 2);
-        if (!ok || !t) continue;
-        t.count -= 2; pairs--;
-        for (const z of zs) {
-          const nz = z < mid ? z + 1 : z - 1;
-          pieces.push({ tech: true, shape: 'tang', num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, x: cx, y: cy, z, w: 1, h: 1, d: 1, angle: t.angle, sgn: nz > z ? 1 : -1, studs: false });
-          occ.set(key(cx, cy, z), pieces.length - 1); idxs.push(pieces.length - 1);
+      const fams = [
+        { stock: st.angled, shape: 'tang', label: 'Click in the angled connectors', pairs: S >= 3 ? 3 : 2 },
+        { stock: st.hinges, shape: 'thinge', label: 'Clip on the hinges', pairs: S >= 3 ? 2 : 1 },
+        { stock: st.pipes, shape: 'tpipe', label: 'Add the pipes', pairs: S >= 3 ? 2 : 1 },
+      ];
+      for (const fam of fams) {
+        const stock = fam.stock.map(t => ({ ...t })), idxs = [];
+        let pairs = fam.pairs;
+        for (const [cx, cy] of tops) {
+          if (pairs <= 0) break;
+          const ok = zs.every(z => {
+            const nz = z < mid ? z + 1 : z - 1;
+            return occ.has(key(cx, cy, nz)) && !occ.has(key(cx, cy, z)) && !occ.has(key(cx, cy + 1, nz)) &&
+              !pieces.some(q => q.shape === 'tpin' && q.x === cx && q.y === cy && q.z === Math.max(z, nz));
+          });
+          const t = stock.slice().sort((a, b) => b.count - a.count).find(a => a.count >= 2);
+          if (!ok || !t) continue;
+          t.count -= 2; pairs--;
+          for (const z of zs) {
+            const nz = z < mid ? z + 1 : z - 1;
+            pieces.push({ tech: true, shape: fam.shape, num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, x: cx, y: cy, z, w: 1, h: 1, d: 1, angle: t.angle, sgn: nz > z ? 1 : -1, studs: false });
+            occ.set(key(cx, cy, z), pieces.length - 1); idxs.push(pieces.length - 1);
+          }
         }
+        if (idxs.length) steps.push({ label: fam.label, pieces: idxs });
       }
-      if (idxs.length) steps.push({ label: 'Click in the angled connectors', pieces: idxs });
     }
   }
 

@@ -28,6 +28,12 @@ export function parseDims(name) {
 
 function decoKind(name) {
   const n = name.toLowerCase();
+  if (/hinge|arm mechanical/.test(n)) return 'hinge';
+  if (/pin connector|axle connector|connector angled|bush|driving ring|towball|steering|cross block/.test(n)) return 'conn';
+  if (/hose|nozzle|engine|piston|\btap\b|binocular|exhaust|cylinder/.test(n)) return 'pipe';
+  if (/gear/.test(n)) return 'gear';
+  if (/vehicle track|tread|caterpillar/.test(n)) return 'pad';
+  if (/panel|fairing/.test(n)) return 'panel';
   if (/wheel|tyre|tire|rim/.test(n)) return 'wheel';
   if (/eye/.test(n)) return 'eye';
   if (/claw|horn|tooth|teeth|talon|barb|spike|tusk|fang|cone|flame/.test(n)) return 'spike';
@@ -42,6 +48,10 @@ function decoKind(name) {
 // Returns null if the part isn't used by the builder.
 export function classify(p) {
   const name = p.name;
+  // Technic joints, hoses and gears have no stud footprint but make good details.
+  if (!/sticker|minifig|string|chain|rubber|cable|battery|motor|light unit|control unit/i.test(name) &&
+      /pin connector|axle connector|connector angled|technic bush|driving ring|towball|steering|hose|nozzle|engine (cylinder|piston|connecting)|technic gear|gear rack/i.test(name) &&
+      !/^technic (pin|axle) \d/i.test(name)) return { kind: 'deco', deco: decoKind(name) };
   if (SKIP_CATS.has(p.cat) || SKIP_NAME.test(name)) {
     if (!/brick|plate|beam/i.test(name) || /pin|axle|connector|gear/i.test(name)) return null;
   }

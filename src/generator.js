@@ -789,6 +789,18 @@ export function analyze(parts) {
   return Object.entries(out).map(([kind, v]) => ({ kind, label: KINDS[kind].label, ...v })).sort((a, c) => c.score - a.score);
 }
 
+// Final detail pass: panels, hinges, pipes, joints, gears and track pads on top of the finished model.
+function finish(b, S) {
+  if (!b.pieces.length) return;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of b.pieces) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + p.w); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z + p.d); }
+  const area = { x0, x1, z0, z1 };
+  const n = [1, 2, 4, 6, 8][S];
+  b.decorate(['hinge', 'panel'], area, n, 'Add the hinged flaps and panels', { mirror: x0 + x1 });
+  b.decorate(['pipe', 'conn', 'gear', 'pad'], area, n, 'Add the pipes and joints', { mirror: x0 + x1 });
+  b.decorate(['hinge', 'panel', 'pipe', 'conn', 'gear', 'pad'], area, 1, 'Add one last detail');
+}
+
 export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } = {}) {
   const inv = buildInventory(parts);
   const studCount = inv.types.reduce((s, t) => s + t.count, 0);
@@ -810,6 +822,7 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
       const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length));
       b.S = S;
       const ok = PLAN_FN[plan](b);
+      if (ok) finish(b, S);
       if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
       if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
     }
