@@ -10,7 +10,8 @@ Type a LEGO set number: the app checks which builds the box can make (robot, mon
 - My boxes: every set you add is saved in the browser. Tick boxes to put them in the pile (all their bricks are combined), untick to leave them out, × to forget one.
 - The size menu shows how many pieces each size uses for the current pile. "Fit the box" picks a size from how many usable bricks you have.
 - Opens on the finished model; tap Start building for the steps. Black and very dark parts are drawn as charcoal with light outlines so they stay readable.
-- Technic style: for piles with enough Technic beams and pins, models are built from criss-crossed layers of beams pinned together (robot, monster, animal, dinosaur, car with wheels, spaceship). Steps go "push in the pins", then "add the next layer". Technic-heavy boxes start in this style; switch with Bricks / Technic.
+- Technic style: 3D models built middle-out from criss-crossed layers of beams pinned together (thick bodies, thinner heads/arms/tails, legs on the outside layers; cars get axles running through the body) (robot, monster, animal, dinosaur, car with wheels, spaceship). Steps go "push in the pins", then "add the next layer". Technic-heavy boxes start in this style; switch with Bricks / Technic.
+- Hybrid joints in brick builds: if the pile has Technic bricks, cars get wheels on axle pins through them, and robots get beam arms pinned at the shoulders.
 - Links like `/?set=31058-1&mode=robot&seed=123` always rebuild the same model.
 
 ## Deploy on Vercel

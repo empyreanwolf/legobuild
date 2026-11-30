@@ -64,6 +64,11 @@ function pieceGeometry(p) {
     body = new THREE.CylinderGeometry(p.R, p.R, 0.9, 32).rotateZ(Math.PI / 2);
   } else if (p.shape === 'rimx') {
     body = new THREE.CylinderGeometry(p.R * 0.62, p.R * 0.62, 0.96, 24).rotateZ(Math.PI / 2);
+  } else if (p.shape === 'taxle') {
+    // A Technic axle has a + shaped cross-section.
+    const a1 = new THREE.BoxGeometry(0.42, 0.14, p.L).toNonIndexed(), a2 = new THREE.BoxGeometry(0.14, 0.42, p.L).toNonIndexed();
+    [a1, a2].forEach(g => g.deleteAttribute('uv'));
+    body = mergeGeometries([a1, a2]);
   } else if (p.shape === 'tpin') {
     body = new THREE.CylinderGeometry(0.22, 0.22, 1.5, 14).rotateX(Math.PI / 2);
   } else if (p.shape === 'twheel') {
@@ -222,7 +227,7 @@ export class Viewer {
         group.position.set(p.world.x, p.world.y, p.world.z);
       } else if (p.tech) {
         // Technic pieces use studs on every axis; pins sit on the boundary between two layers.
-        group.position.set(p.x + p.w / 2, p.y + p.h / 2, p.shape === 'tpin' ? p.z : p.z + 0.5);
+        group.position.set(p.x + p.w / 2, p.y + p.h / 2, p.shape === 'tpin' ? p.z : p.shape === 'taxle' ? p.z + p.L / 2 : p.z + 0.5);
       } else {
         let x = p.x + p.w / 2, z = p.z + p.d / 2;
         if (p.side) x += p.side * 0.1;

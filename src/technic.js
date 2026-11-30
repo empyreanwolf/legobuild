@@ -6,71 +6,74 @@
 import { buildInventory } from './parts.js';
 import { makeRng } from './generator.js';
 
-// '#' = beam, '.' = empty, 'O' = wheel. Row 0 is the top. Front views are symmetric.
+// Each character is one hole position. Depth codes:
+//   '#' = through the whole model, 'c' = middle layers only (thinner parts: heads, arms, tails),
+//   'o' = outside layers only (left and right legs on side views), 'O' = wheel, '.' = empty.
+// Row 0 is the top. Front views are symmetric.
 const TEMPLATES = {
   robot: { label: 'Robot', view: 'front', rows: [
-    '...#####...',
-    '...#.#.#...',
-    '...#####...',
-    '....###....',
+    '...ccccc...',
+    '...c.c.c...',
+    '...ccccc...',
+    '....ccc....',
     '.#########.',
-    '###########',
-    '#.#######.#',
-    '#.#######.#',
-    '#.#######.#',
-    '...##.##...',
-    '...##.##...',
-    '...##.##...',
-    '..###.###..',
+    'c#########c',
+    'c.#######.c',
+    'c.#######.c',
+    'c.#######.c',
+    '...cc.cc...',
+    '...cc.cc...',
+    '...cc.cc...',
+    '..ccc.ccc..',
   ] },
   monster: { label: 'Monster', view: 'front', rows: [
-    '.#.......#.',
-    '.##.....##.',
+    '.c.......c.',
+    '.cc.....cc.',
     '.#########.',
     '###.###.###',
     '###########',
     '###.....###',
     '.#########.',
     '.#########.',
-    '.##.....##.',
-    '###.....###',
+    '.cc.....cc.',
+    'ccc.....ccc',
   ] },
   animal: { label: 'Animal', view: 'side', rows: [
-    '##..........',
-    '###.........',
-    '####.......#',
+    'cc..........',
+    'ccc.........',
+    'cccc.......c',
     '.##########.',
     '..#########.',
-    '..##....##..',
-    '..##....##..',
-    '.###...###..',
+    '..oo....oo..',
+    '..oo....oo..',
+    '.ooo...ooo..',
   ] },
   dinosaur: { label: 'Dinosaur', view: 'side', rows: [
-    '####............',
-    '#####...........',
-    '.###............',
-    '..###......#....',
+    'cccc............',
+    'ccccc...........',
+    '.ccc............',
+    '..###......c....',
     '..############..',
-    '...#############',
-    '....#########...',
-    '.....##...##....',
-    '.....##...##....',
-    '....###..###....',
+    '...#######cccccc',
+    '....oo####......',
+    '.....oo...oo....',
+    '.....oo...oo....',
+    '....ooo..ooo....',
   ] },
   car: { label: 'Car', view: 'side', rows: [
-    '.....######.....',
-    '....##....##....',
+    '.....cccccc.....',
+    '....cc....cc....',
     '################',
     '################',
     '..O........O....',
   ] },
   spaceship: { label: 'Spaceship', view: 'side', rows: [
-    '........###.....',
-    '......######..##',
-    '..##############',
+    '........ccc.....',
+    '......cccccc..oo',
+    '..cc##########oo',
     '################',
-    '...##########...',
-    '....#..#..#.....',
+    '...oo######oo...',
+    '....c..c..c.....',
   ] },
 };
 export const TECHNIC_KINDS = Object.keys(TEMPLATES);
@@ -96,8 +99,10 @@ export function technicStock(parts) {
   const pins = parts.filter(p => PIN_RE.test(p.name) && !PIN_SKIP.test(p.name))
     .map(p => ({ num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color, key: `${p.num}|${p.color.id}`, count: p.qty }));
   const wheels = inv.decos.filter(d => d.deco === 'wheel');
+  const axles = parts.filter(p => /^Technic Axle \d+( Notched)?$/i.test(p.name))
+    .map(p => ({ num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color, key: `${p.num}|${p.color.id}`, count: p.qty, len: +p.name.match(/Axle (\d+)/i)[1] }));
   return {
-    inv, beams, pins, wheels,
+    inv, beams, pins, wheels, axles,
     beamCount: beams.reduce((n, t) => n + t.count, 0),
     pinCount: pins.reduce((n, t) => n + t.count, 0),
     wheelCount: Math.max(wheels.filter(d => /tyre|tire/i.test(d.name)).reduce((n, d) => n + d.count, 0), 0) || wheels.reduce((n, d) => n + d.count, 0),
@@ -138,7 +143,7 @@ function buildTechnic(st, kind, S, seed) {
   const rand = makeRng(seed * 17 + S);
   const T = TEMPLATES[kind];
   const k = [0.7, 1, 1.35, 1.7, 2.1][S];
-  const layers = [2, 2, 3, 3, 4][S];
+  const layers = [3, 3, 4, 5, 6][S];
   const mask = scaleMask(T.rows, k);
   const beams = st.beams.map(t => ({ ...t }));
   const pins = st.pins.map(t => ({ ...t })).sort((a, b) => b.count - a.count);
@@ -168,11 +173,11 @@ function buildTechnic(st, kind, S, seed) {
     for (let i = 0; i < len; i++) occ.set(orient === 'h' ? key(x + i, y, z) : key(x, y + i, z), idx);
     return idx;
   };
-  const overlap = (x, y, z, orient, len) => {
+  const overlap = (x, y, nz, orient, len) => {
     const cells = [];
     for (let i = 0; i < len; i++) {
       const cx = orient === 'h' ? x + i : x, cy = orient === 'h' ? y : y + i;
-      if (occ.has(key(cx, cy, z - 1))) cells.push([cx, cy]);
+      if (occ.has(key(cx, cy, nz))) cells.push([cx, cy]);
     }
     return cells;
   };
@@ -196,16 +201,27 @@ function buildTechnic(st, kind, S, seed) {
   };
 
   const W = mask.w, H = mask.h;
-  for (let z = 0; z < layers; z++) {
-    const orient = z % 2 === 0 ? 'h' : 'v';
+  // Which layers each depth code fills. Middle layers are the core; the outside layers carry legs.
+  const mid = Math.floor((layers - 1) / 2);
+  const coreLo = Math.max(1, Math.floor(layers / 4)), coreHi = Math.min(layers - 2, Math.ceil((3 * layers) / 4) - 1);
+  const inLayer = (ch, z) => ch === '#' || (ch === 'c' && z >= coreLo && z <= coreHi) || (ch === 'o' && (z === 0 || z === layers - 1));
+  const cell = (x, y, z) => inLayer(mask.at(x, y), z);
+  // Build from the middle out: middle layer first, then towards the front, then towards the back.
+  const order = [mid];
+  for (let z = mid - 1; z >= 0; z--) order.push(z);
+  for (let z = mid + 1; z < layers; z++) order.push(z);
+  for (const z of order) {
+    const nz = z === mid ? null : (z < mid ? z + 1 : z - 1); // the layer this one is pinned to
+    const ring = Math.abs(z - mid);
+    const orient = ring % 2 === 0 ? 'h' : 'v';
     const pref = colorRank[(z === 0 || z === layers - 1) ? 0 : 1] ?? colorRank[0];
     const layerBeams = []; // [beamIdx, pinPieces]
     // Runs of filled cells along rows (across) or columns (up).
     const runs = [];
     if (orient === 'h') {
-      for (let y = 0; y < H; y++) { let x = 0; while (x < W) { if (mask.at(x, y) !== '#') { x++; continue; } let e = x; while (mask.at(e, y) === '#') e++; runs.push({ a: x, n: e - x, y }); x = e; } }
+      for (let y = 0; y < H; y++) { let x = 0; while (x < W) { if (!cell(x, y, z)) { x++; continue; } let e = x; while (cell(e, y, z)) e++; runs.push({ a: x, n: e - x, y }); x = e; } }
     } else {
-      for (let x = 0; x < W; x++) { let y = 0; while (y < H) { if (mask.at(x, y) !== '#') { y++; continue; } let e = y; while (mask.at(x, e) === '#') e++; runs.push({ a: y, n: e - y, x }); y = e; } }
+      for (let x = 0; x < W; x++) { let y = 0; while (y < H) { if (!cell(x, y, z)) { y++; continue; } let e = y; while (cell(x, e, z)) e++; runs.push({ a: y, n: e - y, x }); y = e; } }
     }
     for (const r of runs) {
       const pos = i => orient === 'h' ? [r.a + i, H - 1 - r.y] : [r.x, H - 1 - (r.a + i)];
@@ -215,7 +231,7 @@ function buildTechnic(st, kind, S, seed) {
         if (orient === 'h') { [x, y] = pos(off); }
         else { [x] = pos(off); y = H - 1 - (r.a + off + len - 1); }
         if (!free(x, y, z, orient, len)) return null;
-        const cells = z === 0 ? [[x, y]] : overlap(x, y, z, orient, len);
+        const cells = nz === null ? [[x, y]] : overlap(x, y, nz, orient, len);
         if (!cells.length) return null;
         const t = pickBeam(len, need, pref);
         if (!t) return null;
@@ -232,7 +248,7 @@ function buildTechnic(st, kind, S, seed) {
             const a = tryPlace(left, L, 2), b = tryPlace(right - L, L, 2);
             if (a && b && a.t === b.t && a.t.count >= 2) {
               const ia = place(a.t, a.x, a.y, z, orient, L); const ib = place(b.t, b.x, b.y, z, orient, L);
-              layerBeams.push([ia, z ? pinsFor(a.cells) : []], [ib, z ? pinsFor(b.cells) : []]);
+              layerBeams.push([ia, nz !== null ? pinsFor(a.cells) : []], [ib, nz !== null ? pinsFor(b.cells) : []]);
               left += L; right -= L; done = true; break;
             }
           }
@@ -241,7 +257,7 @@ function buildTechnic(st, kind, S, seed) {
         const m = right - left;
         if (m > 0) for (const L of lengths(1).filter(L => L <= m && (m - L) % 2 === 0)) {
           const c = tryPlace(left + (m - L) / 2, L);
-          if (c) { const i = place(c.t, c.x, c.y, z, orient, L); layerBeams.push([i, z ? pinsFor(c.cells) : []]); break; }
+          if (c) { const i = place(c.t, c.x, c.y, z, orient, L); layerBeams.push([i, nz !== null ? pinsFor(c.cells) : []]); break; }
         }
       } else {
         let i = 0;
@@ -249,22 +265,25 @@ function buildTechnic(st, kind, S, seed) {
           let placedLen = 0;
           for (const L of lengths(1).filter(L => L <= r.n - i)) {
             if (r.n - i - L === 1 && !lengths(1).includes(1) && L > 1 && lengths(1).some(l => l < L && r.n - i - l !== 1)) continue; // avoid leaving a 1-hole gap
-            const c = tryPlace(i, L);
-            if (c) { const idx = place(c.t, c.x, c.y, z, orient, L); layerBeams.push([idx, z ? pinsFor(c.cells) : []]); placedLen = L; break; }
+            // Vertical beams are filled from the bottom up, so legs share a beam with the body above them.
+            const c = tryPlace(orient === 'v' ? r.n - i - L : i, L);
+            if (c) { const idx = place(c.t, c.x, c.y, z, orient, L); layerBeams.push([idx, nz !== null ? pinsFor(c.cells) : []]); placedLen = L; break; }
           }
           i += placedLen || 1;
         }
       }
     }
-    if (!layerBeams.length) break;
+    if (!layerBeams.length) continue;
     // Steps: first push the pins into the layer behind, then add this layer's beams.
     const layerPins = layerBeams.flatMap(([, ps]) => ps);
     if (layerPins.length) {
-      const idxs = layerPins.map(p => { p.z = z; pieces.push(p); return pieces.length - 1; });
-      for (let i = 0; i < idxs.length; i += 12) steps.push({ label: `Push in pins for layer ${z + 1}`, pieces: idxs.slice(i, i + 12) });
+      // Pins sit on the boundary between this layer and the one it is pinned to.
+      const idxs = layerPins.map(p => { p.z = Math.max(z, nz); pieces.push(p); return pieces.length - 1; });
+      for (let i = 0; i < idxs.length; i += 12) steps.push({ label: z < mid ? 'Push in pins on the front' : 'Push in pins on the back', pieces: idxs.slice(i, i + 12) });
     }
     const bIdx = layerBeams.map(([i]) => i);
-    for (let i = 0; i < bIdx.length; i += 4) steps.push({ label: z === 0 ? 'Lay the first layer of beams' : `Layer ${z + 1}: beams going ${orient === 'h' ? 'across' : 'up'}`, pieces: bIdx.slice(i, i + 4) });
+    const side = nz === null ? 'Lay the middle layer of beams' : `${z < mid ? 'Front' : 'Back'} layer ${ring}: beams going ${orient === 'h' ? 'across' : 'up'}`;
+    for (let i = 0; i < bIdx.length; i += 4) steps.push({ label: side, pieces: bIdx.slice(i, i + 4) });
   }
 
   // Wheels on both sides for cars.
@@ -275,6 +294,16 @@ function buildTechnic(st, kind, S, seed) {
       if (ch === 'O') spots.push([Math.min(W - 1, Math.round((rx + 0.5) * k - 0.5)), H - 1 - Math.min(H - 1, Math.round((ry + 0.5) * k - 0.5))]);
     }));
     const idxs = [];
+    // One axle runs right through the car for each pair of wheels (or an axle pin each side if no long axle).
+    const axles = st.axles.map(a => ({ ...a }));
+    for (const [x, y] of spots) {
+      const ax = axles.filter(a => a.len >= layers + 2 && a.count > 0).sort((a, b) => a.len - b.len)[0];
+      if (!ax) continue;
+      ax.count--;
+      pieces.push({ tech: true, shape: 'taxle', num: ax.num, ld: ax.ld, name: ax.name, img: ax.img, color: ax.color, key: ax.key, x, y, z: -1, w: 1, h: 1, d: 0, L: layers + 2, studs: false });
+      idxs.push(pieces.length - 1);
+    }
+    if (idxs.length) steps.push({ label: 'Slide in the axles', pieces: idxs.splice(0) });
     for (const [x, y] of spots) for (const z of [-1, layers]) {
       const t = ws.find(w => w.count > 0);
       if (!t) break;
