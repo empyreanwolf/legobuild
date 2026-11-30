@@ -49,7 +49,7 @@ function technicBeam(len) {
 const cache = new Map();
 // Returns { body, full } geometries centred on the piece's footprint.
 function pieceGeometry(p) {
-  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L].join('|');
+  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L, p.rotY, p.R].join('|');
   if (cache.has(key)) return cache.get(key);
   const H = p.h * PH - GAP;
   let body, extra = [];
@@ -57,6 +57,13 @@ function pieceGeometry(p) {
   if (p.shape === 'tbeam') {
     body = technicBeam(p.L);
     if (p.orient === 'v') body.rotateZ(Math.PI / 2);
+    if (p.rotY) body.rotateY(p.rotY);
+  } else if (p.shape === 'pinx') {
+    body = new THREE.CylinderGeometry(0.22, 0.22, 1.5, 14).rotateZ(Math.PI / 2);
+  } else if (p.shape === 'wheelx') {
+    body = new THREE.CylinderGeometry(p.R, p.R, 0.9, 32).rotateZ(Math.PI / 2);
+  } else if (p.shape === 'rimx') {
+    body = new THREE.CylinderGeometry(p.R * 0.62, p.R * 0.62, 0.96, 24).rotateZ(Math.PI / 2);
   } else if (p.shape === 'tpin') {
     body = new THREE.CylinderGeometry(0.22, 0.22, 1.5, 14).rotateX(Math.PI / 2);
   } else if (p.shape === 'twheel') {
@@ -211,7 +218,9 @@ export class Viewer {
       mesh.castShadow = true; mesh.receiveShadow = true;
       const lines = new THREE.LineSegments(geo.edges, m.edge);
       group.add(mesh, lines);
-      if (p.tech) {
+      if (p.world) {
+        group.position.set(p.world.x, p.world.y, p.world.z);
+      } else if (p.tech) {
         // Technic pieces use studs on every axis; pins sit on the boundary between two layers.
         group.position.set(p.x + p.w / 2, p.y + p.h / 2, p.shape === 'tpin' ? p.z : p.z + 0.5);
       } else {
@@ -223,7 +232,10 @@ export class Viewer {
       group.userData.baseZ = group.position.z;
       this.model.add(group);
       this.objs.push({ group, mesh, lines, edgeMat: m.edge, step: stepOf.get(i), piece: p, block: geo });
-      if (p.tech) {
+      if (p.world) {
+        box.expandByPoint(new THREE.Vector3(p.world.x - p.ext.x, p.world.y - p.ext.y, p.world.z - p.ext.z));
+        box.expandByPoint(new THREE.Vector3(p.world.x + p.ext.x, p.world.y + p.ext.y, p.world.z + p.ext.z));
+      } else if (p.tech) {
         const hx = p.shape === 'twheel' ? 1.25 : p.w / 2, hy = p.shape === 'twheel' ? 1.25 : p.h / 2;
         box.expandByPoint(new THREE.Vector3(group.position.x - hx, group.position.y - hy, p.z));
         box.expandByPoint(new THREE.Vector3(group.position.x + hx, group.position.y + hy, p.z + 1));
@@ -234,6 +246,7 @@ export class Viewer {
     });
     // Centre on the ground
     const c = box.getCenter(new THREE.Vector3());
+    this.cx = c.x;
     this.model.position.set(-c.x, -box.min.y, -c.z);
     const size = box.getSize(new THREE.Vector3());
     this.radius = Math.max(size.x, size.y * 1.2, size.z, 4);
@@ -248,7 +261,7 @@ export class Viewer {
       for (const o of this.objs) { o.mesh.geometry = o.block.full; o.lines.geometry = o.block.edges; }
       return;
     }
-    const todo = this.objs.filter(o => !o.piece.tech && !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
+    const todo = this.objs.filter(o => !o.piece.tech && !o.piece.world && !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
     const ids = [...new Set(todo.map(o => ldrawId(o.piece)))];
     let done = 0;
     onProgress?.(0, ids.length);
@@ -300,8 +313,10 @@ export class Viewer {
       const hang = !!p.hang;
       // Point at the top of the new piece from above-front (or at its underside if it hangs below something).
       // Technic pieces are pushed on from the front, so their arrows come from the front.
-      const dir = p.tech ? new THREE.Vector3(0.3, 0.35, -1).normalize() : new THREE.Vector3(0, hang ? -1 : 1, -0.55).normalize();
-      const target = p.tech
+      const dir = p.world ? new THREE.Vector3(Math.sign(p.world.x - (this.cx ?? 0)) || 1, 0.5, -0.5).normalize()
+        : p.tech ? new THREE.Vector3(0.3, 0.35, -1).normalize() : new THREE.Vector3(0, hang ? -1 : 1, -0.55).normalize();
+      const target = p.world ? new THREE.Vector3(p.world.x, p.world.y, p.world.z)
+        : p.tech
         ? new THREE.Vector3(o.group.position.x, o.group.userData.baseY, p.shape === 'tpin' ? p.z - 0.75 : p.z)
         : new THREE.Vector3(p.x + p.w / 2, (hang ? p.y : p.y + p.h) * PH, p.z + p.d / 2);
       const a = new THREE.Mesh(arrowGeo, arrowMat);

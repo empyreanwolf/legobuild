@@ -51,6 +51,8 @@ class Builder {
     this.rand = rand;
     this.types = inv.types.map(t => ({ ...t }));
     this.decos = inv.decos.map(t => ({ ...t }));
+    // Technic connectors (pins, axles, axle pins) aren't bricks, but hybrid builds use them for joints.
+    this.extras = inv.unused.map(p => ({ num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color, key: `${p.num}|${p.color.id}`, count: p.qty }));
     this.pal = inv.palette;
     this.occ = new Map();
     this.pieces = [];
@@ -259,6 +261,36 @@ class Builder {
     return y;
   }
 
+  // ---- Technic joints inside brick builds ----
+  extra(re, need = 1, skip = /towball|tow ball|connector|hub|stop|bush|1\/2/i) {
+    return this.extras.filter(t => re.test(t.name) && !skip.test(t.name) && t.count >= need).sort((a, b) => b.count - a.count)[0] || null;
+  }
+  techBrick(need, maxLen) {
+    return this.types.filter(t => /^Technic Brick 1 x \d+/i.test(t.name) && t.count >= need && t.W <= maxLen && t.W >= 2)
+      .sort((a, b) => a.W - b.W)[0] || null;
+  }
+  // A Technic brick running front-to-back, so its holes point sideways (along x). Mirrored pair.
+  hardpoint(t, x, y, z, M, label) {
+    const reg = { mirror: M, x0: x, x1: x + 1, z0: z, z1: z + t.W, y0: y, y1: y + 3 };
+    const mx = M - x - 1;
+    if (!this.fits(reg, t, x, y, z, 1, t.W, 3) || !this.fits(reg, t, mx, y, z, 1, t.W, 3)) return null;
+    this.step(label);
+    const a = this.put(t, x, y, z, 1, t.W), b2 = this.put(t, mx, y, z, 1, t.W);
+    this.addToStep([a, b2]);
+    // Holes sit between the studs, about 1.75 plates up from the bottom of the brick.
+    return { holesZ: Array.from({ length: t.W - 1 }, (_, i) => z + i + 1), holeY: (y + 1.75) * 0.4, x, mx };
+  }
+  putWorld(t, shape, world, ext, extra = {}) {
+    if (t.count !== undefined) t.count--;
+    const p = { num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, shape, world, ext, x: 0, y: 0, z: 0, w: 0, d: 0, h: 0, studs: false, ...extra };
+    this.pieces.push(p);
+    return this.pieces.length - 1;
+  }
+  markCells(x0, x1, y0, y1, z0, z1) {
+    const idx = this.pieces.length - 1;
+    for (let x = x0; x < x1; x++) for (let y = Math.max(0, y0); y < y1; y++) for (let z = z0; z < z1; z++) this.occ.set(this.k(x, y, z), idx);
+  }
+
   topAt(x, z) { // highest occupied y+1 in column
     let best = -1;
     for (const p of this.pieces) if (x >= p.x && x < p.x + p.w && z >= p.z && z < p.z + p.d) best = Math.max(best, p.y + p.h);
@@ -363,12 +395,32 @@ function biped(b, S, monster) {
   const td = ld + (S >= 2 ? 1 : 0);
   const torsoTop = b.fill({ label: 'Build the body', x0: -tx, x1: W + tx, z0: 0, z1: td, y0: legTop, y1: legTop + torsoH, mirror: M, colors: [P.primary, P.secondary], cx, cz: td / 2 });
   if (torsoTop - legTop < 2) return false;
+  // Pinned arms if the pile has Technic bricks, beams and pins: they can swing like real Technic joints.
+  const armTb = b.techBrick(2, td), armBeam = b.types.filter(t => t.shape === 'beam' && t.h === 2 && t.W === 1 && t.count >= 2 && t.L >= 3).sort((a, c) => Math.abs(a.L * 2.5 - armLen) - Math.abs(c.L * 2.5 - armLen))[0];
+  const armPin = b.extra(/^Technic Pin/i, 2);
+  let pinned = null;
+  if (armTb && armBeam && armPin) pinned = b.hardpoint(armTb, -tx, torsoTop, 0, M, 'Add Technic bricks for the shoulders');
+  if (pinned) {
+    b.fill({ label: 'Finish the shoulders', x0: -tx, x1: W + tx, z0: 0, z1: td, y0: torsoTop, y1: torsoTop + 3, maxLayers: 1, mirror: M, colors: [P.primary, P.secondary], cx });
+    const len = Math.max(2, Math.min(armBeam.L, Math.floor(pinned.holeY + 0.4)));
+    const hz = pinned.holesZ[0], hy = pinned.holeY;
+    b.step('Pin on the arms');
+    const ids = [];
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? -tx : W + tx;
+      ids.push(b.putWorld(armPin, 'pinx', { x, y: hy, z: hz }, { x: 0.8, y: 0.3, z: 0.3 }));
+      ids.push(b.putWorld(armBeam, 'tbeam', { x: x + side * 0.5, y: hy - (len - 1) / 2, z: hz }, { x: 0.5, y: len / 2, z: 0.5 }, { tech: true, orient: 'v', L: len, rotY: Math.PI / 2 }));
+      b.markCells(side < 0 ? x - 1 : x, side < 0 ? x : x + 1, Math.floor((hy - len + 0.5) / 0.4), Math.ceil((hy + 0.5) / 0.4), hz - 1, hz + 1);
+    }
+    b.addToStep(ids.slice(0, 2)); b.addToStep(ids.slice(2));
+  } else {
   // Shoulders reach out past the body so the arms can hang underneath.
   b.fill({ label: 'Add the shoulders', x0: -tx - aw, x1: -tx + Math.min(2, lw + 1), z0: 0, z1: Math.min(td, 2), y0: torsoTop, y1: torsoTop + 3, maxLayers: 1, mirror: M, overhang: true, colors: [P.secondary, P.joint], cx });
   b.fill({ label: 'Finish the shoulders', x0: -tx, x1: W + tx, z0: 0, z1: td, y0: torsoTop, y1: torsoTop + 3, maxLayers: 1, mirror: M, colors: [P.primary, P.secondary], cx });
+  b.fill({ label: 'Hang the arms', x0: -tx - aw, x1: -tx, z0: 0, z1: Math.min(td, 2), y0: Math.max(1, torsoTop - armLen), y1: torsoTop, dir: 'down', mirror: M, colors: limb, cx });
+  }
   let shoulderTop = torsoTop;
   for (let x = -tx; x < W + tx; x++) shoulderTop = Math.max(shoulderTop, b.topAt(x, 0));
-  b.fill({ label: 'Hang the arms', x0: -tx - aw, x1: -tx, z0: 0, z1: Math.min(td, 2), y0: Math.max(1, torsoTop - armLen), y1: torsoTop, dir: 'down', mirror: M, colors: limb, cx });
   const [hx, hw] = centred(W, [1, 2, 4, 4, 6][S]);
   const headTop = b.fill({ label: 'Build the head', x0: hx, x1: hx + hw, z0: 0, z1: Math.min(td, 3), y0: shoulderTop, y1: shoulderTop + headH, mirror: M, caps: true, colors: [P.primary, P.secondary], cx, cz: 1 });
   b.eyes(hx, hx + hw, 0, headTop, M);
@@ -461,9 +513,37 @@ function car(b, S) {
   const hood = [1, 2, 2, 3, 3][S], trunk = [1, 1, 2, 2, 3][S];
   const chassis = b.fill({ label: 'Build the chassis', x0: 0, x1: W, z0: 0, z1: L, y0: 2, y1: 3, maxLayers: 1, floor: true, mirror: M, colors: [P.joint, P.secondary], cx, cz: L / 2 });
   if (chassis <= 2) return false;
-  if (!b.wheels({ x0: 0, x1: W, z0: 1, z1: L - 1 })) return false;
+  // Real axles: Technic bricks in the body, axle pins through their holes, wheels on the pins.
+  const rows = [1, L - 3];
+  const tb = b.techBrick(4, 2), apin = b.extra(/^Technic Axle Pin/i, 4) || b.extra(/^Technic Pin/i, 4);
+  const tyres = b.decos.filter(d => d.deco === 'wheel' && d.count >= 4).sort((x, y) => /tyre|tire/i.test(y.name) - /tyre|tire/i.test(x.name));
+  let axleHoles = null;
+  if (tb && apin && tyres.length && L >= 5) {
+    const hp = rows.map(r => b.hardpoint(tb, 0, 3, r, M, 'Add Technic bricks for the axles'));
+    if (hp.every(Boolean)) axleHoles = hp;
+  }
+  if (!axleHoles && !b.wheels({ x0: 0, x1: W, z0: 1, z1: L - 1 })) return false;
   const lower = b.fill({ label: 'Build the lower body', x0: 0, x1: W, z0: 0, z1: L, y0: 3, y1: 6, maxLayers: 1, mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
   if (lower <= 3) return false;
+  if (axleHoles) {
+    const tyre = tyres[0], rim = b.decos.find(d => d.deco === 'wheel' && d !== tyre && !/tyre|tire/i.test(d.name) && d.count >= 4 && /tyre|tire/i.test(tyre.name));
+    const R = axleHoles[0].holeY;
+    b.step('Push in the axle pins');
+    const pinIdx = [];
+    for (const h of axleHoles) for (const side of [-1, 1]) {
+      const x = side < 0 ? 0 : W;
+      pinIdx.push(b.putWorld(apin, 'pinx', { x: x + side * 0.4, y: h.holeY, z: h.holesZ[0] }, { x: 0.8, y: 0.3, z: 0.3 }));
+    }
+    b.addToStep(pinIdx.slice(0, 2)); b.addToStep(pinIdx.slice(2));
+    b.step('Fit the wheels');
+    for (const h of axleHoles) for (const side of [-1, 1]) {
+      const cx = side < 0 ? -0.55 : W + 0.55;
+      const ids = [b.putWorld(tyre, 'wheelx', { x: cx, y: R, z: h.holesZ[0] }, { x: 0.5, y: R, z: R }, { R })];
+      if (rim) ids.push(b.putWorld(rim, 'rimx', { x: cx, y: R, z: h.holesZ[0] }, { x: 0.5, y: R * 0.62, z: R * 0.62 }, { R }));
+      b.markCells(side < 0 ? -1 : W, side < 0 ? 0 : W + 1, 0, Math.ceil(2 * R / 0.4), h.holesZ[0] - 1, h.holesZ[0] + 1);
+      b.addToStep(ids);
+    }
+  }
   b.eyes(0, W, 0, lower, M); // headlights
   b.fill({ label: 'Shape the bonnet', x0: 0, x1: W, z0: 0, z1: hood, y0: lower, y1: lower + 3, maxLayers: 1, mirror: M, caps: true, face: 0, colors: [P.primary, P.secondary], cx });
   const g = glass(b);
