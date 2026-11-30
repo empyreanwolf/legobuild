@@ -5,6 +5,7 @@ import { generateTechnic, analyzeTechnic, technicStock } from './technic.js';
 // Bricks style stacks studded bricks; Technic style criss-crosses beams joined with pins.
 const makeBuild = (parts, opts) => (state.style === 'technic' ? generateTechnic : generate)(parts, opts);
 import { Viewer } from './render.js';
+import { shrink, scanWithAI, colourGuess, buildPile } from './scan.js';
 
 const $ = id => document.getElementById(id);
 const els = {
@@ -463,3 +464,67 @@ if (q.get('set')) {
   if (q.get('style')) { state.style = q.get('style') === 'technic' ? 'technic' : 'bricks'; state.styleChosen = true; }
   run({ sets: parseSets(q.get('set')), mode, seed: q.get('seed') ? +q.get('seed') : undefined, size: q.get('size') || 'auto' });
 }
+
+
+// ---- Scan a photo ----
+const scan = { image: '', thumb: '', canvas: null, guess: null, pile: null };
+const sc = id => document.getElementById(id);
+const KEY = p => 'btb:ai:' + p;
+function scanKeyUi() {
+  const p = sc('scanprov').value;
+  sc('scankeyrow').hidden = p === 'free';
+  sc('scankey').value = store.get(KEY(p)) || '';
+}
+sc('scanbtn').addEventListener('click', () => { scanKeyUi(); sc('scandlg').showModal(); });
+sc('scanprov').addEventListener('change', scanKeyUi);
+sc('scanfile').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  sc('scanmsg').textContent = '';
+  try {
+    const r = await shrink(f);
+    Object.assign(scan, r);
+    sc('scanprev').src = r.image; sc('scanprev').hidden = false;
+  } catch { sc('scanmsg').textContent = "Couldn't open that photo. Try a JPG or PNG."; }
+});
+sc('scango').addEventListener('click', async () => {
+  const msg = sc('scanmsg');
+  if (!scan.image) { msg.textContent = 'Pick a photo first.'; return; }
+  const prov = sc('scanprov').value, key = sc('scankey').value.trim();
+  if (prov !== 'free') store.set(KEY(prov), key);
+  sc('scango').disabled = true;
+  msg.textContent = prov === 'free' ? 'Reading colours…' : 'Looking at the bricks… this takes 10-20 seconds.';
+  try {
+    scan.guess = prov === 'free' ? colourGuess(scan.canvas) : await scanWithAI(scan.image, prov, key);
+    scan.pile = buildPile(scan.guess);
+    msg.textContent = '';
+    renderScan();
+  } catch (e) {
+    msg.textContent = e.message;
+  } finally { sc('scango').disabled = false; }
+});
+function renderScan() {
+  const g = scan.guess, { parts, skipped } = scan.pile;
+  const out = sc('scanout');
+  const rows = parts.map((p, i) => `<li class="scan-part"><i class="scan-sw" style="background:#${p.color.rgb}"></i><input type="number" min="0" max="200" value="${p.qty}" data-i="${i}" aria-label="Quantity"> ${escapeHtml(p.name)}, ${escapeHtml(p.color.name)}</li>`).join('');
+  out.innerHTML = `<h3>${escapeHtml(g.title || 'Your model')}</h3><p>${escapeHtml(g.summary || '')}</p>
+    <h3>Bricks it can rebuild</h3><ul>${rows || '<li>None found. Try a clearer photo.</li>'}</ul>
+    ${skipped.length ? `<h3>Seen but not rebuildable</h3><ul>${skipped.map(x => `<li>${escapeHtml(x.qty || 1)}x ${escapeHtml(x.name || x.type)}, ${escapeHtml(x.color || '')}</li>`).join('')}</ul>` : ''}
+    ${(g.steps || []).length ? `<h3>How it looks like it was built</h3><ol>${g.steps.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>` : ''}`;
+  out.hidden = false;
+  sc('scanbuild').hidden = !parts.length;
+  out.querySelectorAll('input[data-i]').forEach(inp => inp.addEventListener('input', () => { scan.pile.parts[+inp.dataset.i].qty = Math.max(0, +inp.value || 0); }));
+}
+sc('scanbuild').addEventListener('click', () => {
+  let parts = scan.pile.parts.filter(p => p.qty > 0).map(p => ({ ...p }));
+  // A photo only shows a few bricks; scale the pile up so the generator has enough to work with.
+  const seen = parts.reduce((n, p) => n + p.qty, 0), f = seen && seen < 90 ? Math.ceil(90 / seen) : 1;
+  if (f > 1) parts = parts.map(p => ({ ...p, qty: p.qty * f }));
+  const num = `photo${Date.now().toString(36)}-1`;
+  const total = parts.reduce((n, p) => n + p.qty, 0);
+  const data = { set: { num, name: scan.guess.title || 'Photo model', year: '', img: scan.thumb, numParts: total }, parts };
+  store.set('btb2:set:' + num, JSON.stringify(data));
+  sc('scandlg').close();
+  const kind = scan.guess.kind;
+  run({ sets: [num], mode: ['robot', 'monster', 'animal', 'car', 'spaceship', 'house', 'blaster', 'dinosaur', 'castle', 'boat', 'plane'].includes(kind) ? kind : 'surprise' });
+});

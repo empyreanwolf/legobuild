@@ -43,3 +43,5 @@ npm run dev
 - Red arrows point at where each new brick goes, like a real instruction booklet (also in the printed PDF).
 
 Brick builds end with a detail pass that uses hinges, panels, pipes (hoses, nozzles, engine parts), pin\/axle connectors, bushes, gears and track pads.
+
+Scan a photo: pick a photo of a LEGO model, choose Claude, ChatGPT or Gemini (paste your own API key, saved in this browser only, or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` in Vercel), or use the free colours-only mode. The AI lists the bricks it can see; you can fix the counts, then "Build it in 3D" saves the pile to My boxes and builds a similar model with step-by-step instructions.

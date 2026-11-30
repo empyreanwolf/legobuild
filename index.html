@@ -33,6 +33,7 @@
         </select>
       </label>
       <button class="btn primary" id="build" type="submit">Build</button>
+      <button class="btn" id="scanbtn" type="button">Scan a photo</button>
     </form>
     <div id="boxes" class="boxes" aria-label="My boxes" hidden></div>
     <nav id="kinds" class="kinds" aria-label="What to build" hidden></nav>
@@ -108,6 +109,31 @@
       <div class="dlg-actions">
         <button class="btn" value="cancel" formnovalidate>Cancel</button>
         <button class="btn primary" value="ok">Save key</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="scandlg" class="scan">
+    <form method="dialog" id="scanform">
+      <h2>Scan a photo</h2>
+      <p>Take or pick a photo of a LEGO model. The AI lists the bricks it sees, then the app rebuilds a similar model in 3D with steps. It is a best guess: hidden bricks can't be seen.</p>
+      <input id="scanfile" type="file" accept="image/*" />
+      <img id="scanprev" class="scan-prev" alt="" hidden />
+      <label class="scan-row"><span>AI</span>
+        <select id="scanprov">
+          <option value="claude">Claude (Anthropic)</option>
+          <option value="openai">ChatGPT (OpenAI)</option>
+          <option value="gemini">Gemini (Google)</option>
+          <option value="free">Free: colours only, no AI</option>
+        </select>
+      </label>
+      <label class="scan-row" id="scankeyrow"><span>Key</span><input id="scankey" type="password" placeholder="Paste your API key (saved in this browser only)" autocomplete="off" /></label>
+      <p id="scanmsg" class="keynote"></p>
+      <div id="scanout" hidden></div>
+      <div class="dlg-actions">
+        <button class="btn" value="cancel" formnovalidate>Close</button>
+        <button class="btn" id="scango" type="button">Scan</button>
+        <button class="btn primary" id="scanbuild" type="button" hidden>Build it in 3D</button>
       </div>
     </form>
   </dialog>
