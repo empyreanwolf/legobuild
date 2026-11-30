@@ -1997,10 +1997,10 @@ function brickInsect(b, S) {
 // ---- Blasters: six kinds, barrel pointing to -z, standing on the grip ----
 const BLASTERS = ['pistol', 'rifle', 'ray', 'rocket', 'minigun', 'plasma'];
 // Drop world-placed pieces that ended up floating apart from the main body (happens when a set lacks the sizes a layout wants).
-function pruneIslands(b, tol = 0.5) {
+function pruneIslands(b, tol = 0.6) {
   const ps = b.pieces, idx = [];
   ps.forEach((p, i) => { if (p.world) idx.push(i); });
-  if (idx.length < 4) return;
+  if (idx.length < 4) return 0;
   const par = new Map(idx.map(i => [i, i])), fd = i => { while (par.get(i) !== i) { par.set(i, par.get(par.get(i))); i = par.get(i); } return i; };
   for (let a = 0; a < idx.length; a++) for (let c = a + 1; c < idx.length; c++) {
     const A = ps[idx[a]], B = ps[idx[c]], ea = A.ext || { x: 0.6, y: 0.6, z: 0.6 }, eb = B.ext || { x: 0.6, y: 0.6, z: 0.6 };
@@ -2011,10 +2011,12 @@ function pruneIslands(b, tol = 0.5) {
   const keep = new Set(idx.filter(i => fd(i) === best));
   const map = new Map(); const out = [];
   ps.forEach((p, i) => { if (!p.world || keep.has(i)) { map.set(i, out.length); out.push(p); } });
-  if (out.length === ps.length) return;
+  if (out.length === ps.length) return 0;
+  const lost = ps.length - out.length;
   b.pieces.length = 0; out.forEach(p => b.pieces.push(p));
   for (const st of b.steps) st.pieces = st.pieces.filter(i => map.has(i)).map(i => map.get(i));
   b.steps = b.steps.filter(st => st.pieces.length);
+  return lost;
 }
 
 function brickBlaster(b, S) {
@@ -2142,7 +2144,6 @@ function brickBlaster(b, S) {
   });
   b.species = 'b_' + sp;
   b.noFinish = true;
-  pruneIslands(b);
   return b.pieces.length >= 20;
 }
 
@@ -2949,7 +2950,9 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
           ZSEED = plan === "dino" ? 0 : (seed * 2654435761 + tryN * 40503) >>> 0 || 1;
           const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length + tryN * 977));
           b.S = S;
-          const ok = PLAN_FN[plan](b);
+          let ok = PLAN_FN[plan](b);
+          // World-placed builds can leave floating bits when the set lacks the sizes a layout wants: trim them, and reject the build if too much had to go.
+          if (ok) { const n0 = b.pieces.length, lost = pruneIslands(b); if (lost > Math.max(3, n0 * 0.15)) ok = false; }
           if (ok && !b.creature && !b.noFinish && plan !== 'posed' && plan !== 'bhouse') finish(b, S);
           if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
           if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
