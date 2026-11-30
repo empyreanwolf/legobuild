@@ -18,7 +18,7 @@ export function makeRng(seed) {
 // What the user can ask for, and which body plans make it.
 export const KINDS = {
   robot: { label: 'Robot', plans: ['biped', 'biped', 'tank'] },
-  mech: { label: 'Jointed mech', plans: ['posed', 'posed', 'posed', 'mech'] },
+  mech: { label: 'Jointed mech', plans: ['posed'] },
   monster: { label: 'Monster', plans: ['spider', 'blob', 'mbiped'] },
   animal: { label: 'Animal', plans: ['beast', 'longneck'] },
   car: { label: 'Car', plans: ['car'] },
@@ -1091,7 +1091,7 @@ export function analyze(parts) {
     castle: { score: lvl(vol, 150, 350, 800), why: 'Lots of bricks for tall walls' },
     boat: { score: Math.min(lvl(plates, 6, 15, 30), lvl(pieces, 15, 35, 70)), why: `${plates} plates for the hull and deck` },
     plane: { score: Math.min(lvl(longPlates, 2, 6, 12), lvl(pieces, 15, 30, 60)), why: longPlates >= 2 ? `${longPlates} long plates for wings` : 'Needs long plates for wings' },
-    mech: (() => { try { const b = new Builder(inv, makeRng(3)); b.S = 2; return { score: mech(b, 2) ? Math.min(3, Math.max(1, general)) : 0, why: 'Ball-joint frame with armour and a shield' }; } catch { return { score: 0, why: 'Needs more brick sizes' }; } })(),
+    mech: (() => { try { const b = new Builder(inv, makeRng(3)); b.S = 2; return { score: posedMech(b, 2) ? Math.min(3, Math.max(1, general)) : 0, why: 'Ball-joint frame with armour and a shield' }; } catch { return { score: 0, why: 'Needs more brick sizes' }; } })(),
     blaster: { score: lvl(pieces, 10, 20, 40), why: glassN ? 'Has clear pieces for a scope' : `${pieces} usable bricks and plates` },
   };
   return Object.entries(out).map(([kind, v]) => ({ kind, label: KINDS[kind].label, ...v })).sort((a, c) => c.score - a.score);
