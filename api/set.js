@@ -5,6 +5,9 @@
 
 const RB = 'https://rebrickable.com/api/v3/lego';
 
+// Owner's own Rebrickable key (free, read-only). Used when no env var or browser key is set.
+const DEFAULT_KEY = '232429185c89420e183439ed77c70f2e';
+
 async function rb(path, key) {
   const res = await fetch(`${RB}${path}`, { headers: { Authorization: `key ${key}`, Accept: 'application/json' } });
   if (res.status === 404) return { notFound: true };
@@ -20,7 +23,7 @@ export function normalizeSetNum(raw) {
 }
 
 export default async function handler(req, res) {
-  const key = process.env.REBRICKABLE_KEY || req.headers['x-rb-key'];
+  const key = process.env.REBRICKABLE_KEY || req.headers['x-rb-key'] || DEFAULT_KEY;
   if (!key) {
     res.status(401).json({ error: 'no_key', message: 'Add a Rebrickable API key in Vercel (REBRICKABLE_KEY) or in the app settings.' });
     return;
