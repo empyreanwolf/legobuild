@@ -27,6 +27,7 @@ const PLATE = { '1x1': 3024, '1x2': 3023, '1x3': 3623, '1x4': 3710, '1x6': 3666,
 const TILE = { '1x1': '3070b', '1x2': '3069b', '1x3': 63864, '1x4': 2431, '2x2': '3068b', '2x4': 87079 };
 const SLOPE = { '1x2': 3040, '2x2': 3039, '2x3': 3038, '2x4': 3037 };
 const ROUND = { '1x1': 3062, '2x2': 3941 };
+const RPLATE = { '1x1': 4073, '2x2': 4032 };
 const BEAM = { 2: 43857, 3: 32523, 5: 32316, 7: 32524, 9: 40490, 11: 32525, 13: 41239 };
 
 const kk = (a, b) => `${Math.min(a, b)}x${Math.max(a, b)}`;
@@ -46,6 +47,7 @@ export function toPart(g) {
   if (type === 'tile' && TILE[key]) return make(TILE[key], `Tile ${key.replace('x', ' x ')}`, 19);
   if (type === 'slope' && SLOPE[key]) return make(SLOPE[key], `Slope 45 ${key.replace('x', ' x ')}`, 37);
   if (type === 'round' && ROUND[key]) return make(ROUND[key], `Brick Round ${key.replace('x', ' x ')}`, 5);
+  if (type === 'roundplate' && RPLATE[key]) return make(RPLATE[key], `Plate Round ${key.replace('x', ' x ')}`, 14);
   if (type === 'technic_beam') {
     const n = Math.max(2, Math.min(13, L || W));
     const have = Object.keys(BEAM).map(Number).reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
@@ -68,7 +70,7 @@ export function sandboxPile({ main, second, accent, frame = 'Dark Bluish Gray' }
   for (const [cname, role] of roles) {
     const gs = [
       ...sizes('brick', BRICK, 11, 40), ...sizes('plate', PLATE, 14, 40), ...sizes('tile', TILE, 19, 20), ...sizes('slope', SLOPE, 37, 20),
-      { type: 'round', L: 1, W: 1, qty: 30 }, { type: 'round', L: 2, W: 2, qty: 10 },
+      { type: 'round', L: 1, W: 1, qty: 40 }, { type: 'round', L: 2, W: 2, qty: 12 }, { type: 'roundplate', L: 1, W: 1, qty: 40 }, { type: 'roundplate', L: 2, W: 2, qty: 12 },
     ];
     for (const g of gs) { const p = toPart({ ...g, color: cname }); if (p) add({ ...p, role }); }
     if (role !== 'frame') {

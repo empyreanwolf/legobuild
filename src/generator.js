@@ -431,8 +431,8 @@ function biped(b, S, monster) {
   return true;
 }
 
-// Jointed mech in the style of a posable frame: a thin grey skeleton of ball joints with armour clipped on.
-// Colour roles: frame = joints, body = chest, shell = armour, accent = trim.
+// Jointed mech: a slim skeleton of cylinders and ball joints (thin limbs, small chest, wide shoulders, long legs)
+// with armour clipped on. Roles: frame = joints and rods, body = chest, shell = armour, accent = trim.
 function mech(b, S) {
   const P = b.pal, M = 7;
   const frame = P.joint, shell = P.secondary, body = P.primary, acc = P.accent || P.primary;
@@ -441,58 +441,55 @@ function mech(b, S) {
     for (const col of cols) { const f = c.find(t => t.color.id === col.id && t.count >= 2); if (f) return f; }
     return c.find(t => t.count >= 2) || null;
   };
-  const ball = { num: 'ball', ld: 'ball', name: 'Technic Ball Joint', img: '', color: frame, key: 'ball|' + frame.id, shape: 'ball', studs: false, h: 2, L: 1, W: 1, count: 999 };
-  const need = {};
-  const get = (id, ...a) => { const t = pick(...a); if (!t) throw new Error('mech:' + id); return t; };
+  const ball = { num: 'ball', ld: 'ball', name: 'Technic Ball Joint', img: '', color: frame, key: 'ball|' + frame.id, shape: 'ball', studs: false, h: 2, L: 1, W: 1, count: 9999 };
   let T;
+  const get = (id, ...a) => { const t = pick(...a); if (!t) throw new Error('mech:' + id); return t; };
   try {
     T = {
-      foot: get('foot', 'box', 3, 2, 3, frame), toe: get('toe', 'box', 3, 1, 1, acc), limb: get('limb', 'box', 1, 1, 3, frame),
-      thigh: get('thigh', 'box', 1, 2, 3, shell), pelvisA: get('pa', 'box', 3, 2, 3, acc), pelvisB: get('pb', 'box', 3, 1, 3, acc),
-      chestA: get('ca', 'box', 3, 2, 3, body), chestB: get('cb', 'box', 3, 1, 3, body),
-      yoke: get('yoke', 'box', 4, 2, 1, shell), yokeC: get('yc', 'box', 2, 1, 1, shell), pad: get('pad', 'box', 2, 2, 3, shell),
-      spine: get('spine', 'round', 1, 1, 3, frame), head: get('head', 'box', 3, 2, 3, shell), shield: get('shield', 'box', 2, 2, 3, acc),
+      foot: get('foot', 'box', 3, 2, 1, frame), toe: get('toe', 'box', 2, 1, 1, acc),
+      rod: get('rod', 'round', 1, 1, 3, frame), ring: get('ring', 'round', 1, 1, 1, shell, frame),
+      thigh: get('thigh', 'round', 1, 1, 3, shell),
+      hipA: get('hipA', 'box', 2, 1, 1, shell), hipC: get('hipC', 'box', 1, 1, 1, shell), pelvis: get('pelvis', 'box', 3, 1, 3, shell),
+      chest: get('chest', 'box', 2, 2, 3, body), chestC: get('chestC', 'box', 1, 2, 3, body), vent: get('vent', 'box', 3, 1, 1, acc),
+      yoke: get('yoke', 'box', 3, 2, 1, shell), yokeC: get('yc', 'box', 2, 1, 1, frame), pad: get('pad', 'round', 2, 2, 3, shell),
+      head: get('head', 'box', 2, 1, 3, frame), helmet: get('helmet', 'box', 3, 2, 1, shell), shield: get('shield', 'box', 2, 2, 3, acc),
     };
   } catch (e) { return false; }
-  const blade = b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.W === 1 && t.h === 3 && t.color.trans) || T.spine;
+  const blade = b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.W === 1 && t.h === 3 && t.color.trans) || T.rod;
   const seg = [1, 1, 2, 2, 3, 3, 4][S], chestLayers = [1, 1, 2, 2, 2, 3, 3][S];
   const mx = (x, w) => M - x - w;
   const both = (t, x, y, z, w, d, ids) => { ids.push(b.put(t, x, y, z, w, d)); if (mx(x, w) !== x) ids.push(b.put(t, mx(x, w), y, z, w, d)); };
   const run = (label, fn) => { b.step(label); const ids = []; fn(ids); if (ids.length) b.addToStep(ids); };
 
   let y = 0;
-  run('Build the feet', ids => { both(T.foot, 0, 0, -1, 3, 2, ids); both(T.toe, 0, 0, -2, 3, 1, ids); });
-  y = 3;
-  run('Snap on the ankle joints', ids => both(ball, 1, y, 0, 1, 1, ids));
-  y += 2;
-  run('Build the shins', ids => { for (let i = 0; i < seg; i++) { both(T.limb, 1, y, 0, 1, 1, ids); y += 3; } });
+  run('Build the feet', ids => { both(T.foot, 0, 0, -1, 3, 2, ids); both(T.toe, 0, 0, -2, 2, 1, ids); });
+  y = 1;
+  run('Snap on the ankle joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
+  run('Build the shins', ids => { for (let i = 0; i < seg; i++) { both(T.rod, 1, y, 0, 1, 1, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 0, 1, 1, ids); y += 1; } } });
   run('Snap on the knee joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
-  run('Build the thighs', ids => { for (let i = 0; i < seg; i++) { both(T.thigh, 1, y, 0, 1, 2, ids); y += 3; } });
+  run('Build the thighs', ids => { for (let i = 0; i < seg; i++) { both(T.thigh, 1, y, 0, 1, 1, ids); y += 3; if (i < seg - 1) { both(T.ring, 1, y, 0, 1, 1, ids); y += 1; } } });
   run('Snap on the hip joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
-  run('Build the hips', ids => { both(T.pelvisA, 0, y, -1, 2, 3, ids); both(T.pelvisB, 2, y, -1, 1, 3, ids); ids.push(b.put(T.pelvisB, 3, y, -1, 1, 3)); y += 3; });
-  run('Build the ball-joint spine', ids => { ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; ids.push(b.put(T.spine, 3, y, 0, 1, 1)); y += 3; ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; });
-  const chestY = y;
-  run('Build the chest', ids => { for (let i = 0; i < chestLayers; i++) { both(T.chestA, 0, y, -1, 2, 3, ids); both(T.chestB, 2, y, -1, 1, 3, ids); ids.push(b.put(T.chestB, 3, y, -1, 1, 3)); y += 3; } });
+  run('Build the hips', ids => { both(T.hipA, 1, y, 0, 2, 1, ids); ids.push(b.put(T.hipC, 3, y, 0, 1, 1)); y += 1; ids.push(b.put(T.pelvis, 2, y, 0, 3, 1)); y += 3; });
+  run('Build the ball-joint spine', ids => { ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; ids.push(b.put(T.rod, 3, y, 0, 1, 1)); y += 3; ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; });
+  run('Build the chest', ids => { for (let i = 0; i < chestLayers; i++) { both(T.chest, 1, y, 0, 2, 2, ids); ids.push(b.put(T.chestC, 3, y, 0, 1, 2)); y += 3; } ids.push(b.put(T.vent, 2, y, 0, 3, 1)); y += 1; });
   const yokeY = y;
-  run('Add the shoulder plates', ids => { both(T.yoke, -1, y, 0, 4, 2, ids); ids.push(b.put(T.yokeC, 3, y, 0, 1, 2)); y += 1; });
-  run('Add the shoulder armour', ids => both(T.pad, -1, y, 0, 2, 2, ids));
-  // Arms hang under the shoulder plates: ball joints, upper arm, elbow, then a shield on the left and a sword on the right.
-  const armTop = yokeY;
-  let ay = armTop - 3;
-  run('Hang the upper arms', ids => { const n = Math.max(1, seg - 1); for (let i = 0; i < n; i++) { both(T.limb, -1, ay, 0, 1, 1, ids); ay -= 3; } });
-  run('Snap on the elbow joints', ids => { both(ball, -1, ay - 1, 0, 1, 1, ids); ay -= 2; });
-  run('Add the shield and the sword hand', ids => {
-    ids.push(b.put(T.shield, -2, ay - 2, 0, 2, 2));
-    ids.push(b.put(T.limb, 7, ay - 2, 0, 1, 1));
-    ids.push(b.put(blade, 7, ay - 5, 0, 1, 1));
+  run('Add the shoulder plates', ids => { both(T.yoke, 0, y, 0, 3, 2, ids); ids.push(b.put(T.yokeC, 3, y, 0, 1, 2)); y += 1; });
+  run('Add the round shoulder armour', ids => both(T.pad, 0, y, 0, 2, 2, ids));
+  let ay = yokeY - 3;
+  run('Hang the upper arms', ids => { const n = Math.max(2, seg + 1); for (let i = 0; i < n; i++) { both(T.rod, 0, ay, 0, 1, 1, ids); ay -= 3; } });
+  run('Snap on the elbow joints', ids => { both(ball, 0, ay - 1, 0, 1, 1, ids); ay -= 2; });
+  run('Add the forearm shield and the sword hand', ids => {
+    ids.push(b.put(T.shield, -1, ay - 2, 0, 2, 2));
+    ids.push(b.put(T.rod, 6, ay - 3, 0, 1, 1));
+    ids.push(b.put(blade, 6, ay - 6, 0, 1, 1));
   });
   run('Snap on the neck joint', ids => ids.push(b.put(ball, 3, y, 0, 1, 1)));
   const headY = y + 2;
-  run('Build the head', ids => ids.push(b.put(T.head, 2, headY, 0, 3, 2)));
-  b.eyes(2, 5, 0, headY + 3, M);
+  run('Build the head', ids => { ids.push(b.put(T.head, 3, headY, 0, 1, 2)); ids.push(b.put(T.helmet, 2, headY + 3, 0, 3, 2)); });
+  b.eyes(2, 5, 0, headY + 4, M);
   b.decorate(['fin', 'antenna', 'spike'], { x0: 2, x1: 5, z0: 0, z1: 2 }, 2, 'Add the head fins', { mirror: M });
-  b.decorate(['gem'], { x0: -2, x1: 0, z0: 0, z1: 2 }, 1, 'Add the shield gem');
-  b.decorate(['pipe', 'antenna'], { x0: -1, x1: 8, z0: 0, z1: 2 }, 2, 'Add the backpack cannons', { mirror: M });
+  b.decorate(['gem'], { x0: -1, x1: 1, z0: 0, z1: 2 }, 1, 'Add the shield gem');
+  b.decorate(['pipe', 'antenna'], { x0: 0, x1: 7, z0: 0, z1: 2 }, 2, 'Add the backpack cannons', { mirror: M });
   return b.pieces.length >= 12;
 }
 
