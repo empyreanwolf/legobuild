@@ -49,3 +49,5 @@ Scan a photo: pick a photo of a LEGO model, choose Claude, ChatGPT or Gemini (pa
 Loose pieces: in the scan dialog choose "Loose pieces" and photograph a pile of bricks. The AI counts them and adds them to one "My pieces" box (each photo adds to it), which you can build from alone or with your sets.
 
 Sandbox: the Sandbox button builds with every common part in colours you pick (body, armour, trim, frame), no box limits. The "Jointed mech" kind makes a posable-frame style mech: ball-joint spine, knees, hips and elbows, armour plates, a shield and a sword. The scan dialog's "Sandbox" tick rebuilds a photographed model the same way, using its colours. Any box can also offer the Jointed mech if it has the right brick sizes.
+
+Bigger sizes add variety, not just scale: a creative detail pass covers exposed studs with parts the model hasn't used yet (plates, tiles, slopes, in mirrored pairs), and the part picker rotates through different parts. The summary line shows how many different parts a build uses.

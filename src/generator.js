@@ -60,6 +60,7 @@ class Builder {
     this.pieces = [];
     this.steps = [];
     this.cur = null;
+    this.usedKey = new Map();
     this.maxPerStep = 4;
     const vol = new Map();
     for (const t of this.types) if (!t.color.trans) vol.set(t.color.id, (vol.get(t.color.id) || 0) + t.L * t.W * t.h * t.count);
@@ -100,6 +101,7 @@ class Builder {
       x, y, z, w, d, h: t.h || 3, L: t.L, W: t.W, ...extra,
     };
     const idx = this.pieces.length;
+    this.usedKey.set(t.key, (this.usedKey.get(t.key) || 0) + 1);
     this.pieces.push(p);
     for (let i = x; i < x + w; i++) for (let j = y; j < y + p.h; j++) for (let k = z; k < z + d; k++)
       this.occ.set(this.k(i, j, k), idx);
@@ -120,6 +122,7 @@ class Builder {
       let score = (ci === -1 ? 0 : (colors.length - ci) * 1000) + t.L * t.W * 10 + this.rand() * 8;
       if (t.color.trans) score += reg.glass ? 2000 : -500;
       if (this.topColors.has(t.color.id)) score += 300; // stick to the model's main colours
+      score -= (this.usedKey.get(t.key) || 0) * 3; // rotate through different parts
       if (!flatTop && top && reg.caps) score += 40;
       if (t.shape === 'beam' && !reg.beams) score -= 300;
       if (t.shape === 'round' && !reg.caps) score -= 15;
@@ -864,11 +867,55 @@ export function analyze(parts) {
   return Object.entries(out).map(([kind, v]) => ({ kind, label: KINDS[kind].label, ...v })).sort((a, c) => c.score - a.score);
 }
 
+// Creative detail pass: cover exposed top studs with parts the model hasn't used yet, in mirrored pairs and stacks,
+// so bigger sizes use more kinds of parts instead of only more of the same ones.
+function greeble(b, S) {
+  const budget = [0, 0, 6, 12, 20, 30, 40][S];
+  if (!budget || !b.pieces.length) return;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of b.pieces) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + p.w); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z + p.d); }
+  const M = x0 + x1;
+  const colors = new Set([...b.topColors]);
+  const surf = (x, y, z, w, d) => { // all cells share one top height, with studs under them and free space above
+    const h0 = b.topAt(x, z);
+    for (let i = x; i < x + w; i++) for (let k = z; k < z + d; k++) {
+      if (b.topAt(i, k) !== h0) return null;
+      const below = b.at(i, h0 - 1, k);
+      if (!below || !below.studs || below.deco || below.shape === 'tile') return null;
+    }
+    return h0;
+  };
+  const fresh = () => b.types.filter(t => t.count >= 2 && colors.has(t.color.id) && !t.color.trans && t.L * t.W <= 8 && (t.h === 1 || t.shape === 'slope' || t.h === 3 && t.L * t.W <= 2))
+    .map(t => [(b.usedKey.get(t.key) ? 0 : 50) + (t.shape === 'slope' ? 20 : 0) + (t.tile ? 10 : 0) + b.rand() * 30, t]).sort((a, c) => c[0] - a[0]).map(a => a[1]);
+  b.step('Add creative surface details');
+  let placed = 0, tries = 0;
+  const ids = [];
+  while (placed < budget && tries++ < 400) {
+    const t = fresh()[Math.floor(b.rand() * 6)];
+    if (!t) break;
+    const flip = b.rand() < 0.5, w = flip ? t.W : t.L, d = flip ? t.L : t.W;
+    const x = x0 + Math.floor(b.rand() * Math.max(1, x1 - x0 - w + 1)), z = z0 + Math.floor(b.rand() * Math.max(1, z1 - z0 - d + 1));
+    const mxp = M - x - w;
+    if (mxp < x && b.rand() < 0.9) continue; // do the left half and mirror it
+    const pair = mxp !== x && !(mxp < x + w && mxp + w > x);
+    const y1 = surf(x, 0, z, w, d), y2 = pair ? surf(mxp, 0, z, w, d) : null;
+    if (y1 == null || (pair && y2 == null) || !b.free(x, y1, z, w, d, t.h) || (pair && !b.free(mxp, y2, z, w, d, t.h))) continue;
+    if (t.count < (pair ? 2 : 1)) continue;
+    const face = t.shape === 'slope' ? (d === t.L ? (z + d / 2 <= (z0 + z1) / 2 ? 0 : 2) : (x + w / 2 >= M / 2 ? 1 : 3)) : 0;
+    const faceM = t.shape === 'slope' ? (face === 1 ? 3 : face === 3 ? 1 : face) : 0;
+    ids.push(b.put(t, x, y1, z, w, d, { facing: face }));
+    if (pair) ids.push(b.put(t, mxp, y2, z, w, d, { facing: faceM }));
+    placed += pair ? 2 : 1;
+  }
+  if (ids.length) b.addToStep(ids); else b.steps.pop();
+}
+
 // Final detail pass: panels, hinges, pipes, joints, gears and track pads on top of the finished model.
 function finish(b, S) {
   if (!b.pieces.length) return;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const p of b.pieces) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + p.w); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z + p.d); }
+  greeble(b, S);
   const area = { x0, x1, z0, z1 };
   const n = [1, 2, 4, 6, 8, 10, 12][S];
   b.decorate(['hinge', 'panel'], area, n, 'Add the hinged flaps and panels', { mirror: x0 + x1 });

@@ -252,7 +252,7 @@ function show() {
   els.viewtools.hidden = false;
   els.name.textContent = b.name;
   const total = state.data.parts.reduce((n, p) => n + p.qty, 0);
-  els.meta.textContent = `${b.planLabel} made from ${setsLabel()}, using ${b.pieces.length} of ${total} pieces`;
+  els.meta.textContent = `${b.planLabel} made from ${setsLabel()}, using ${b.pieces.length} of ${total} pieces (${new Set(b.pieces.map(p => p.key || p.num)).size} different parts)`;
   const v = ensureViewer();
   v.resize();
   v.load(b);
