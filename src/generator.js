@@ -696,12 +696,12 @@ function house(b, S) {
 
 function blaster(b, S) {
   const P = b.pal;
-  const L = [4, 6, 8, 10, 12, 14, 16][S], W = [2, 2, 2, 2, 4, 4, 4][S], M = W, cx = W / 2, gripH = [3, 6, 9, 9, 12, 14, 16][S];
+  const L = [4, 6, 8, 10, 12, 14, 16][S], W = [2, 2, 2, 4, 4, 6, 6][S], M = W, cx = W / 2, gripH = [3, 6, 9, 9, 12, 14, 16][S];
   const gz = L - 3;
   const [gx, gw] = centred(W, 2);
   const grip = b.fill({ label: 'Build the handle', x0: gx, x1: gx + gw, z0: gz, z1: gz + 1, y0: 0, y1: gripH, ground: true, mirror: M, colors: [P.joint, P.secondary], cx });
   if (grip < 3) return false;
-  const body = b.fill({ label: 'Build the body', x0: 0, x1: W, z0: 0, z1: L, y0: grip, y1: grip + [3, 3, 6, 6, 6, 7, 8][S], overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
+  const body = b.fill({ label: 'Build the body', x0: 0, x1: W, z0: 0, z1: L, y0: grip, y1: grip + [3, 3, 6, 6, 9, 9, 12][S], overhang: true, mirror: M, colors: [P.primary, P.secondary], cx, cz: L / 2 });
   if (body - grip < 2) return false;
   b.fill({ label: 'Add the barrel', x0: 0, x1: W, z0: -[1, 2, 3, 4, 5, 6, 7][S], z1: 2, y0: body, y1: body + 1, maxLayers: 1, overhang: true, anyTop: true, beams: true, mirror: M, colors: [P.joint, P.secondary], cx });
   const g = glass(b);
@@ -938,6 +938,8 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
     const pool = rich.length ? rich : opts.length ? opts : [{ kind: 'robot' }];
     kind = pool[Math.floor(rand0() * pool.length)].kind;
   }
+  // A rich pile asked for a robot builds the jointed, S-Core-style mech instead of a plain walker.
+  if (kind === 'robot' && studCount >= 150 && maxS >= 2 && analyze(parts).some(o => o.kind === 'mech' && o.score >= 2)) kind = 'mech';
   const attempt = k => {
     const plans = KINDS[k].plans;
     let champ = null;

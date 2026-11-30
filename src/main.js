@@ -176,6 +176,8 @@ async function run({ sets, mode, seed, size }) {
       state.data = await loadSets(sets);
       rememberBoxes(state.data.sets);
       state.loadedKey = setNum;
+      // A new pile starts at "fit the box" so an old Tiny choice can't shrink it.
+      if (size === undefined && els.size.value !== 'auto') { els.size.value = 'auto'; state.size = 'auto'; }
       state.kindsBricks = analyze(state.data.parts);
       state.kindsTechnic = analyzeTechnic(state.data.parts);
       const st = technicStock(state.data.parts);
