@@ -585,6 +585,11 @@ for (const k of Object.keys(sdef)) {
   const sel = sc('sand-' + k);
   sel.innerHTML = COLOR_NAMES.map(n => `<option${n === sdef[k] ? ' selected' : ''}>${n}</option>`).join('');
 }
+const LOOKS = { 'Black & neon': ['Black', 'Dark Bluish Gray', 'Lime', 'Black'], 'Classic blue': ['Blue', 'White', 'Red', 'Dark Bluish Gray'], 'Arctic': ['White', 'Light Bluish Gray', 'Medium Blue', 'Dark Bluish Gray'], 'Sunset': ['Dark Orange', 'Black', 'Yellow', 'Dark Bluish Gray'] };
+sc('sand-look').addEventListener('change', e => {
+  const v = LOOKS[e.target.value]; if (!v) return;
+  ['main', 'second', 'accent', 'frame'].forEach((k, i) => { const sel = sc('sand-' + k); if ([...sel.options].some(o => o.value === v[i])) sel.value = v[i]; });
+});
 sc('sandbtn').addEventListener('click', () => sc('sanddlg').showModal());
 sc('sandgo').addEventListener('click', () => {
   const roles = Object.fromEntries(Object.keys(sdef).map(k => [k, sc('sand-' + k).value]));
