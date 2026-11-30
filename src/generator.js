@@ -424,7 +424,37 @@ function biped(b, S, monster) {
   // Shoulders reach out past the body so the arms can hang underneath.
   b.fill({ label: 'Add the shoulders', x0: -tx - aw, x1: -tx + Math.min(2, lw + 1), z0: 0, z1: Math.min(td, 2), y0: torsoTop, y1: torsoTop + 3, maxLayers: 1, mirror: M, overhang: true, colors: [P.secondary, P.joint], cx });
   b.fill({ label: 'Finish the shoulders', x0: -tx, x1: W + tx, z0: 0, z1: td, y0: torsoTop, y1: torsoTop + 3, maxLayers: 1, mirror: M, colors: [P.primary, P.secondary], cx });
-  b.fill({ label: 'Hang the arms', x0: -tx - aw, x1: -tx, z0: 0, z1: Math.min(td, 2), y0: Math.max(1, torsoTop - armLen), y1: torsoTop, dir: 'down', mirror: M, colors: limb, cx });
+  b.fill({ label: 'Hang the arms', x0: -tx - aw, x1: -tx, z0: 0, z1: Math.min(td, 2), y0: Math.max(torsoTop >= 7 ? 4 : 1, torsoTop - armLen), y1: torsoTop, dir: 'down', mirror: M, colors: limb, cx });
+  }
+  {
+    // Hands. If the shoulders could not carry brick arms, build simple arms from stacked rounds as well, so every walker has arms and hands.
+    const K = creatureKit(b), UPq = frameQuat([0, 1, 0], [0, 0, 1]);
+    // Use whatever small part is left in the pile: try shapes and sizes until one is available.
+    const any = (hs, cols, shapes = ['round', 'box']) => { for (const h of hs) for (const sh of shapes) for (const [l, w] of [[1, 1], [1, 2], [2, 1], [2, 2]]) { const t = K.take(sh, l, w, h, cols); if (t) return [t, l, w, h]; } return [null]; };
+    // Put one part whose centre sits `drop` below `top`; returns its real height, or 0 if the pile has nothing small left.
+    const armsBuilt = !!pinned || b.steps.some(st => st.label === 'Hang the arms');
+    const skin = [P.accent, P.joint, P.secondary, P.primary], armCols = [P.secondary, P.joint, P.primary];
+    const aBot = Math.max(torsoTop >= 7 ? 4 : 1, torsoTop - armLen), zc = Math.min(td, 2) / 2;
+    const sides = [-1, 1].map(sd => armsBuilt
+      ? { x: pinned ? (sd < 0 ? -tx : W + tx) + sd * 0.5 : (sd < 0 ? -tx - aw / 2 : W + tx + aw / 2), z: pinned ? pinned.holesZ[0] : zc, y: pinned ? Math.max(0.2, pinned.holeY - Math.max(2, Math.min(armBeam.L, Math.floor(pinned.holeY + 0.4)))) : aBot * 0.4 }
+      : { x: sd < 0 ? -tx - 0.5 : W + tx + 0.5, z: zc, y: Math.max(1.6, (torsoTop - Math.max(armLen, 4)) * 0.4), arm: true });
+    if (sides.some(sd => sd.y > 1.0)) {
+      b.step(armsBuilt ? 'Add the hands' : 'Add the arms and hands');
+      const ids = [];
+      const ball = (col, x, y, z) => K.put(ids, K.ball(col), [x, y, z], UPq);
+      const limbC = armCols.find(Boolean) || P.primary, handC = skin.find(c => c && c.id !== limbC.id) || limbC;
+      for (const sd of sides) {
+        let y = sd.arm ? torsoTop * 0.4 - 0.5 : sd.y + 0.3; // y = centre of the last joint built on this arm
+        if (sd.arm) { // upper arm and forearm: a chain of ball joints from the shoulder down
+          const floor = Math.max(2.2, (torsoTop - Math.max(armLen, 4)) * 0.4);
+          for (; y > floor + 0.8; y -= 0.85) ball(limbC, sd.x, y, sd.z + 0.5);
+        }
+        // Hand: a palm joint with a thumb and two fingers.
+        ball(handC, sd.x, y - 0.2, sd.z + 0.5);
+        ball(handC, sd.x, y - 0.9, sd.z + 0.1); ball(handC, sd.x, y - 0.9, sd.z + 0.9); ball(handC, sd.x, y - 0.5, sd.z - 0.35);
+      }
+      if (ids.length) b.addToStep(ids); else b.steps.pop();
+    }
   }
   let shoulderTop = torsoTop;
   for (let x = -tx; x < W + tx; x++) shoulderTop = Math.max(shoulderTop, b.topAt(x, 0));
@@ -1997,20 +2027,45 @@ function brickInsect(b, S) {
 // ---- Blasters: six kinds, barrel pointing to -z, standing on the grip ----
 const BLASTERS = ['pistol', 'rifle', 'ray', 'rocket', 'minigun', 'plasma'];
 // Drop world-placed pieces that ended up floating apart from the main body (happens when a set lacks the sizes a layout wants).
-function pruneIslands(b, tol = 0.6) {
-  const ps = b.pieces, idx = [];
-  ps.forEach((p, i) => { if (p.world) idx.push(i); });
-  if (idx.length < 4) return 0;
-  const par = new Map(idx.map(i => [i, i])), fd = i => { while (par.get(i) !== i) { par.set(i, par.get(par.get(i))); i = par.get(i); } return i; };
-  for (let a = 0; a < idx.length; a++) for (let c = a + 1; c < idx.length; c++) {
-    const A = ps[idx[a]], B = ps[idx[c]], ea = A.ext || { x: 0.6, y: 0.6, z: 0.6 }, eb = B.ext || { x: 0.6, y: 0.6, z: 0.6 };
-    if (Math.abs(A.world.x - B.world.x) <= ea.x + eb.x + tol && Math.abs(A.world.y - B.world.y) <= ea.y + eb.y + tol && Math.abs(A.world.z - B.world.z) <= ea.z + eb.z + tol) par.set(fd(idx[a]), fd(idx[c]));
+function pruneIslands(b, tol = 0.45) {
+  const ps = b.pieces;
+  if (!ps.some(p => p.world)) return 0;
+  const rot = (q, v) => { // rotate v by quaternion [x,y,z,w]
+    const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+    return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+  };
+  const I = [0, 0, 0, 1];
+  // Oriented box of every piece: world pieces use their rotation, grid pieces their cells (a plate is 0.4 high).
+  const ob = ps.map(p => {
+    if (p.world) {
+      const q = p.quat || I, hf = [Math.max(0.2, (p.w || 1) / 2), Math.max(0.1, (p.h || 3) * 0.2), Math.max(0.2, (p.d || 1) / 2)];
+      return { c: [p.world.x, p.world.y, p.world.z], q, inv: [-q[0], -q[1], -q[2], q[3]], hf, r: Math.hypot(...hf) };
+    }
+    const hf = [p.w / 2, (p.h * 0.4) / 2, p.d / 2];
+    return { c: [p.x + hf[0], p.y * 0.4 + hf[1], p.z + hf[2]], q: I, inv: I, hf, r: Math.hypot(...hf) };
+  });
+  const pts = [];
+  for (const sx of [-1, 0, 1]) for (const sy of [-1, 0, 1]) for (const sz of [-1, 0, 1]) pts.push([sx, sy, sz]);
+  // Do any sample points of A (corners, edge middles, face centres) lie inside B?
+  const inside = (A, B) => {
+    for (const s of pts) {
+      const d = rot(A.q, [s[0] * A.hf[0], s[1] * A.hf[1], s[2] * A.hf[2]]);
+      const l = rot(B.inv, [A.c[0] + d[0] - B.c[0], A.c[1] + d[1] - B.c[1], A.c[2] + d[2] - B.c[2]]);
+      if (Math.abs(l[0]) <= B.hf[0] + tol && Math.abs(l[1]) <= B.hf[1] + tol && Math.abs(l[2]) <= B.hf[2] + tol) return true;
+    }
+    return false;
+  };
+  const n = ps.length, par = ps.map((_, i) => i), fd = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  for (let a = 0; a < n; a++) for (let c = a + 1; c < n; c++) {
+    const A = ob[a], B = ob[c];
+    if (!ps[a].world && !ps[c].world) { par[fd(a)] = fd(c); continue; } // grid pieces are joined by construction
+    if (Math.hypot(A.c[0] - B.c[0], A.c[1] - B.c[1], A.c[2] - B.c[2]) > A.r + B.r + tol) continue;
+    if (inside(A, B) || inside(B, A)) par[fd(a)] = fd(c);
   }
-  const size = new Map(); for (const i of idx) { const r = fd(i); size.set(r, (size.get(r) || 0) + 1); }
-  let best = null; for (const [r, n] of size) if (!best || n > size.get(best)) best = r;
-  const keep = new Set(idx.filter(i => fd(i) === best));
-  const map = new Map(); const out = [];
-  ps.forEach((p, i) => { if (!p.world || keep.has(i)) { map.set(i, out.length); out.push(p); } });
+  const size = new Map(); for (let i = 0; i < n; i++) { const r = fd(i); size.set(r, (size.get(r) || 0) + 1); }
+  let best = null; for (const [r, m] of size) if (best === null || m > size.get(best)) best = r;
+  const map = new Map(), out = [];
+  ps.forEach((p, i) => { if (fd(i) === best) { map.set(i, out.length); out.push(p); } });
   if (out.length === ps.length) return 0;
   const lost = ps.length - out.length;
   b.pieces.length = 0; out.forEach(p => b.pieces.push(p));
@@ -2132,15 +2187,22 @@ function brickBlaster(b, S) {
     });
   }
   if (sz >= 2) run('Add the rails, lights and detail plates', ids => {
-    let z0 = 1e9, z1 = -1e9, y1 = -1e9, x1 = 0;
-    for (const p of b.pieces) if (p.world) { z0 = Math.min(z0, p.world.z); z1 = Math.max(z1, p.world.z); y1 = Math.max(y1, p.world.y + (p.h || 3) * 0.2); x1 = Math.max(x1, Math.abs(p.world.x)); }
+    const ws = b.pieces.filter(p => p.world);
+    let z0 = 1e9, z1 = -1e9; for (const p of ws) { z0 = Math.min(z0, p.world.z); z1 = Math.max(z1, p.world.z); }
     const n = Math.min(4 + sz * 2, Math.floor((z1 - z0) / 1.6));
     for (let i = 0; i < n; i++) {
       const z = z0 + 1 + i * ((z1 - z0 - 2) / Math.max(1, n - 1));
-      blk(ids, [i % 2 ? acc : dark], 1, 1, 1, [0, y1 + 0.2, z]);
-      if (i % 2 === 0) for (const s of [-1, 1]) put(ids, K.takeX('round', 1, 1, 1, glow) || take('round', 1, 1, 1, [acc]), [s * (x1 + 0.2), y1 - 0.8, z], Q([s, 0, 0], [0, 1, 0]));
+      // Sit each detail on whatever is really under it, so nothing floats.
+      let top = -1e9, side = 0, sy = 0;
+      for (const p of ws) {
+        if (Math.abs(p.world.z - z) > 0.8) continue;
+        const t = p.world.y + (p.h || 3) * 0.2;
+        if (Math.abs(p.world.x) < 0.9 && t > top) top = t;
+        if (Math.abs(p.world.x) > side) { side = Math.abs(p.world.x); sy = p.world.y; }
+      }
+      if (top > -1e8) blk(ids, [i % 2 ? acc : dark], 1, 1, 1, [0, top + 0.2, z]);
+      if (i % 2 === 0 && side > 0.8) for (const s of [-1, 1]) put(ids, K.takeX('round', 1, 1, 1, glow) || take('round', 1, 1, 1, [acc]), [s * (side + 0.2), sy, z], Q([s, 0, 0], [0, 1, 0]));
     }
-    if (sz >= 4) for (let i = 0; i < 3; i++) blk(ids, [steel], 2, 1, 1, [0, y1 + 0.6, z0 + 2 + i * 2.4]);
   });
   b.species = 'b_' + sp;
   b.noFinish = true;
@@ -2952,7 +3014,7 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
           b.S = S;
           let ok = PLAN_FN[plan](b);
           // World-placed builds can leave floating bits when the set lacks the sizes a layout wants: trim them, and reject the build if too much had to go.
-          if (ok) { const n0 = b.pieces.length, lost = pruneIslands(b); if (lost > Math.max(3, n0 * 0.15)) ok = false; }
+          if (ok) { const n0 = b.pieces.length, lost = pruneIslands(b); if (globalThis.__prune) globalThis.__prune.push([plan, S, lost, n0]); if (lost > Math.max(3, n0 * 0.15)) ok = false; }
           if (ok && !b.creature && !b.noFinish && plan !== 'posed' && plan !== 'bhouse') finish(b, S);
           if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
           if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
