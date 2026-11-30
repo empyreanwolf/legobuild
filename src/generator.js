@@ -67,6 +67,9 @@ class Builder {
     const vol = new Map();
     for (const t of this.types) if (!t.color.trans) vol.set(t.color.id, (vol.get(t.color.id) || 0) + t.L * t.W * t.h * t.count);
     this.topColors = new Set([...vol.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => id));
+    // Colours that belong to the model's look: its palette first, then neutrals. Anything else is a last resort, so builds are not patchwork.
+    const pal = new Set(Object.values(inv.palette || {}).filter(Boolean).map(c => c.id));
+    this.famRank = t => (pal.has(t.color.id) || this.topColors.has(t.color.id) ? 0 : /Gray|Grey|Black|White|Tan|Brown|Dark Tan/.test(t.color.name) ? 1 : t.color.trans ? 1 : 2);
   }
   k(x, y, z) { return `${x},${y},${z}`; }
   at(x, y, z) { const i = this.occ.get(this.k(x, y, z)); return i === undefined ? null : this.pieces[i]; }
@@ -124,6 +127,7 @@ class Builder {
       let score = (ci === -1 ? 0 : (colors.length - ci) * 1000) + t.L * t.W * 10 + this.rand() * 8;
       if (t.color.trans) score += reg.glass ? 2000 : -500;
       if (this.topColors.has(t.color.id)) score += 300; // stick to the model's main colours
+      else if (this.famRank(t) === 2) score -= 700; // loud off-palette colours only as a last resort
       score -= (this.usedKey.get(t.key) || 0) * 3; // rotate through different parts
       if (!flatTop && top && reg.caps) score += 40;
       if (t.shape === 'beam' && !reg.beams) score -= 300;
@@ -2216,7 +2220,8 @@ function creatureKit(b) {
   const take = (shape, L, W, h, cols) => {
     const c = b.types.filter(t => fits(t, shape, L, W, h));
     for (const col of cols) if (col) { const f = c.find(t => t.color.id === col.id); if (f) return f; }
-    return c.sort((x, y) => y.count - x.count)[0] || null;
+    // Stick to one colour until it runs out (bands), not whichever has most left (confetti).
+    return c.sort((x, y) => b.famRank(x) - b.famRank(y) || (y.total || y.count) - (x.total || x.count) || (x.key < y.key ? -1 : 1))[0] || null;
   };
   const deco = (kinds, cols = []) => {
     const ds = b.decos.filter(t => t.count > 0 && kinds.includes(t.deco));
@@ -2242,6 +2247,17 @@ function creatureKit(b) {
     const nx = Math.ceil(R[0] / 2), ny = Math.ceil(R[1] / 1.2), nz = Math.ceil(R[2] / 2);
     const inside = (i, j, k) => (i * 2 / R[0]) ** 2 + (j * 1.2 / R[1]) ** 2 + (k * 2 / R[2]) ** 2 <= 1.05;
     const q = frameQuat(F.uy, F.uz);
+    // A body wants dozens of 2x2 bricks. If the asked-for colour does not have enough, switch the whole body to the colour that does, instead of a patchwork.
+    let cells = 0; for (let j = -ny; j <= ny; j++) for (let i = -nx; i <= nx; i++) for (let k = -nz; k <= nz; k++) if (inside(i, j, k)) cells++;
+    const have = new Map(); for (const t of b.types) if (t.count > 0 && t.shape === 'box' && t.h === 3 && t.L === 2 && t.W === 2 && !t.tile && !t.color.trans) have.set(t.color.id, (have.get(t.color.id) || 0) + t.count);
+    const byId = new Map(b.types.map(t => [t.color.id, t]));
+    const enough = id => (have.get(id) || 0) >= cells * 0.7;
+    const fix = col => {
+      if (!col || enough(col.id)) return col;
+      const ok = [...have.keys()].filter(enough).sort((x, y) => b.famRank(byId.get(x)) - b.famRank(byId.get(y)) || have.get(y) - have.get(x))[0];
+      return ok !== undefined ? byId.get(ok).color : col;
+    };
+    cols = { ...cols, main: fix(cols.main), belly: cols.belly && fix(cols.belly), stripe: cols.stripe && fix(cols.stripe) };
     for (let j = -ny; j <= ny; j++) for (let i = -nx; i <= nx; i++) for (let k = -nz; k <= nz; k++) {
       if (!inside(i, j, k)) continue;
       const p = loc(F, c, i * 2, j * 1.2, k * 2);
