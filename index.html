@@ -117,6 +117,12 @@
     <form method="dialog" id="scanform">
       <h2>Scan a photo</h2>
       <p>Take or pick a photo of a LEGO model. The AI lists the bricks it sees, then the app rebuilds a similar model in 3D with steps. It is a best guess: hidden bricks can't be seen.</p>
+      <label class="scan-row"><span>Photo</span>
+        <select id="scanmode">
+          <option value="model">A built model: rebuild it in 3D</option>
+          <option value="parts">Loose pieces: add them to my pieces</option>
+        </select>
+      </label>
       <input id="scanfile" type="file" accept="image/*" />
       <img id="scanprev" class="scan-prev" alt="" hidden />
       <label class="scan-row"><span>AI</span>

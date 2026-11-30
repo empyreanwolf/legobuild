@@ -818,19 +818,31 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
     const pool = opts.length ? opts : [{ kind: 'robot' }];
     kind = pool[Math.floor(rand0() * pool.length)].kind;
   }
-  const plans = KINDS[kind].plans;
-  const order = [plans[Math.floor(rand0() * plans.length)], ...[...plans].sort(() => rand0() - 0.5)];
-  let best = null;
-  for (const plan of [...new Set(order)]) {
-    for (let S = maxS; S >= 0; S--) {
-      const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length));
-      b.S = S;
-      const ok = PLAN_FN[plan](b);
-      if (ok) finish(b, S);
-      if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
-      if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
+  const attempt = k => {
+    const plans = KINDS[k].plans;
+    const order = [plans[Math.floor(rand0() * plans.length)], ...[...plans].sort(() => rand0() - 0.5)];
+    let best = null;
+    for (const plan of [...new Set(order)]) {
+      for (let S = maxS; S >= 0; S--) {
+        const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length));
+        b.S = S;
+        const ok = PLAN_FN[plan](b);
+        if (ok) finish(b, S);
+        if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
+        if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
+      }
+      if (best && !best.weak) break;
     }
-    if (best && !best.weak) break;
+    return best;
+  };
+  let best = attempt(kind);
+  // "Surprise me" that landed on a weak build tries the other good matches.
+  if (best.weak && !KINDS[mode]) {
+    for (const o of analyze(parts).filter(o => o.score >= 1 && o.kind !== kind)) {
+      const t = attempt(o.kind);
+      if (!t.weak) { best = t; kind = o.kind; break; }
+      if (t.b.pieces.length > best.b.pieces.length) { best = t; kind = o.kind; }
+    }
   }
   const { b, plan } = best;
   const leftover = parts.reduce((s, p) => s + p.qty, 0) - b.pieces.length;

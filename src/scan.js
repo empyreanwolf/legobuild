@@ -112,11 +112,11 @@ export function colourGuess(canvas) {
   return { title: 'Colour match', kind: 'other', summary: 'Free mode: only the main colours were read from the photo, so these are generic bricks.', parts, steps: [] };
 }
 
-export async function scanWithAI(image, provider, key) {
+export async function scanWithAI(image, provider, key, mode = 'model') {
   const res = await fetch('/api/scan', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(key ? { 'x-ai-key': key } : {}) },
-    body: JSON.stringify({ image, provider }),
+    body: JSON.stringify({ image, provider, mode }),
   });
   const body = await res.json().catch(() => ({ message: 'The server sent something unexpected.' }));
   if (!res.ok) throw Object.assign(new Error(body.message || `Scan failed (${res.status}).`), { code: body.error });

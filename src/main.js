@@ -477,6 +477,13 @@ function scanKeyUi() {
 }
 sc('scanbtn').addEventListener('click', () => { scanKeyUi(); sc('scandlg').showModal(); });
 sc('scanprov').addEventListener('change', scanKeyUi);
+sc('scanmode').addEventListener('change', () => {
+  const parts = sc('scanmode').value === 'parts';
+  sc('scanbuild').textContent = parts ? 'Add to my pieces' : 'Build it in 3D';
+  sc('scandlg').querySelector('p').textContent = parts
+    ? 'Spread your loose bricks out on a plain background and take a photo. The AI counts them and adds them to a "My pieces" box you can build from, alone or with your sets. Counts are estimates, so check them.'
+    : 'Take or pick a photo of a LEGO model. The AI lists the bricks it sees, then the app rebuilds a similar model in 3D with steps. It is a best guess: hidden bricks can\'t be seen.';
+});
 sc('scanfile').addEventListener('change', async e => {
   const f = e.target.files[0];
   if (!f) return;
@@ -490,12 +497,13 @@ sc('scanfile').addEventListener('change', async e => {
 sc('scango').addEventListener('click', async () => {
   const msg = sc('scanmsg');
   if (!scan.image) { msg.textContent = 'Pick a photo first.'; return; }
-  const prov = sc('scanprov').value, key = sc('scankey').value.trim();
+  const prov = sc('scanprov').value, key = sc('scankey').value.trim(), pm = sc('scanmode').value;
+  if (pm === 'parts' && prov === 'free') { msg.textContent = 'Identifying loose pieces needs an AI. Pick Claude, ChatGPT or Gemini.'; return; }
   if (prov !== 'free') store.set(KEY(prov), key);
   sc('scango').disabled = true;
   msg.textContent = prov === 'free' ? 'Reading colours…' : 'Looking at the bricks… this takes 10-20 seconds.';
   try {
-    scan.guess = prov === 'free' ? colourGuess(scan.canvas) : await scanWithAI(scan.image, prov, key);
+    scan.guess = prov === 'free' ? colourGuess(scan.canvas) : await scanWithAI(scan.image, prov, key, pm);
     scan.pile = buildPile(scan.guess);
     msg.textContent = '';
     renderScan();
@@ -516,6 +524,23 @@ function renderScan() {
   out.querySelectorAll('input[data-i]').forEach(inp => inp.addEventListener('input', () => { scan.pile.parts[+inp.dataset.i].qty = Math.max(0, +inp.value || 0); }));
 }
 sc('scanbuild').addEventListener('click', () => {
+  if (sc('scanmode').value === 'parts') {
+    // Merge into one persistent "My pieces" box so every photo adds to the same pile.
+    const num = 'mypieces-1';
+    let old = null; try { old = JSON.parse(store.get('btb2:set:' + num) || 'null'); } catch { /* ignore */ }
+    const pile = new Map();
+    for (const p of [...(old?.parts || []), ...scan.pile.parts.filter(p => p.qty > 0)]) {
+      const k = `${p.num}|${p.color.id}`;
+      if (pile.has(k)) pile.get(k).qty += p.qty; else pile.set(k, { ...p });
+    }
+    const parts = [...pile.values()], total = parts.reduce((n, p) => n + p.qty, 0);
+    store.set('btb2:set:' + num, JSON.stringify({ set: { num, name: 'My pieces', year: '', img: scan.thumb || old?.set.img || '', numParts: total }, parts }));
+    sc('scandlg').close();
+    const sel = [...new Set([...(state.sets || []), num])];
+    state.loadedKey = null;
+    run({ sets: sel, mode: 'surprise' });
+    return;
+  }
   let parts = scan.pile.parts.filter(p => p.qty > 0).map(p => ({ ...p }));
   // A photo only shows a few bricks; scale the pile up so the generator has enough to work with.
   const seen = parts.reduce((n, p) => n + p.qty, 0), f = seen && seen < 90 ? Math.ceil(90 / seen) : 1;
