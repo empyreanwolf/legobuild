@@ -910,7 +910,8 @@ function posedMech(b, S) {
   const uniq = arr => [...new Map(arr.filter(Boolean).map(c => [c.id, c])).values()];
   const greys = uniq(b.types.filter(t => /Gray|Grey|Black/.test(t.color.name) && !t.color.trans && t.count >= 4).map(t => t.color));
   // Five mech types, each from a different builder tradition.
-  const arch = globalThis.__arch || pk(['frame', 'frame', 'ronin', 'trooper', 'gundam', 'squad']);
+  const arch = globalThis.__arch || pk(['frame', 'frame', 'ronin', 'trooper', 'gundam', 'squad', 'astro', 'astro', 'astro']);
+  if (arch === 'astro') return astroBot(b, S, globalThis.__astro || pk(['human', 'human', 'human', 'dog', 'spider']));
   const black = b.types.find(t => t.color.name === 'Black' && t.count >= 4)?.color;
   let frame = P.joint || greys[0] || P.secondary, frame2 = greys.find(c => c.id !== frame.id) || frame;
   if (arch === 'ronin' && black) { frame2 = black; }
@@ -1259,6 +1260,309 @@ function posedMech(b, S) {
   return b.pieces.length >= 30;
 }
 
+// ---- Astro bots: slim ball-jointed robots with tapered limbs, big clear eyes and a neon accent ----
+function astroBot(b, S, kind) {
+  const K = creatureKit(b), { deco, put, run } = K, ball = K.ball;
+  const rnd = b.rand, R = (a, c) => a + (c - a) * rnd(), sg = () => (rnd() < 0.5 ? -1 : 1), pk = a => a[Math.floor(rnd() * a.length)];
+  const P = b.pal, I = [0, 0, 0, 1], Q = frameQuat, sc = [0.75, 0.85, 0.95, 1.05, 1.2, 1.35, 1.5][S];
+  const uniq = arr => [...new Map(arr.filter(Boolean).map(c => [c.id, c])).values()];
+  const darks = uniq(b.types.filter(t => /Gray|Grey|Black/.test(t.color.name) && !t.color.trans && t.count >= 3).map(t => t.color));
+  const black = darks.find(c => /^Black/.test(c.name)) || darks[0] || P.joint || P.secondary;
+  const greyA = darks.find(c => /Dark/.test(c.name) && c.id !== black.id) || darks.find(c => c.id !== black.id) || black;
+  const greyB = darks.find(c => c.id !== black.id && c.id !== greyA.id) || greyA;
+  const allBlack = rnd() < 0.35, base = allBlack ? black : greyA, base2 = allBlack ? greyA : greyB, dk = black;
+  const transCols = uniq(b.types.filter(t => t.color.trans && t.count >= 1 && (t.shape === 'round' || t.shape === 'box')).map(t => t.color));
+  const glow = transCols.length ? pk(transCols) : P.accent || P.primary;
+  // Exact colour first, then the other greys, so a missing black never turns a limb yellow.
+  const take = (shape, L, W, h, cols) => {
+    for (const c of [...cols, base, base2, dk]) { const t = c && K.takeX(shape, L, W, h, c); if (t) return t; }
+    return K.take(shape, L, W, h, cols);
+  };
+  const gl = (shape, L, W, h) => { const t = K.takeX(shape, L, W, h, glow); return t; };
+  if (!take('round', 1, 1, 3, [base]) || !take('round', 2, 2, 3, [base]) || !take('box', 2, 2, 3, [base])) return false;
+  const rod = (ids, a, c, col = base, th = 3) => {
+    const len = V.len(V.sub(c, a)); if (len < 0.3) return;
+    const d = V.norm(V.sub(c, a)), n = Math.max(1, Math.round(len / (th === 3 ? 1.2 : 0.4)));
+    for (let i = 0; i < n; i++) put(ids, take('round', 1, 1, th, [col]), V.add(a, V.mul(d, (i + 0.5) * len / n)), Q(d, [0.01, 0, 1]));
+  };
+  // Tapered limb: fat 2x2 rounds that shrink to thin 1x1 rounds (the "cone" pieces).
+  const cone = (ids, a, c, cols, fat = 0.6, th = 3) => {
+    const len = V.len(V.sub(c, a)); if (len < 0.4) return;
+    const d = V.norm(V.sub(c, a)), step = th === 3 ? 1.2 : 0.4, n = Math.max(2, Math.round(len / step));
+    for (let i = 0; i < n; i++) {
+      const t = i < n * fat ? take('round', 2, 2, th, [cols[i % cols.length]]) : take('round', 1, 1, th, [cols[0]]);
+      put(ids, t, V.add(a, V.mul(d, (i + 0.5) * len / n)), Q(d, [0.01, 0, 1]));
+    }
+  };
+  const bandRing = (ids, c, axis, col) => put(ids, take('round', 2, 2, 1, [col]), c, Q(axis, [0.01, 0, 1]));
+  const eye1 = () => gl('round', 1, 1, 1) || K.take('round', 1, 1, 1, [glow]), eye2 = () => { const t = K.takeX('round', 2, 2, 1, glow); return t && t.color.trans ? t : null; };
+  const fingers = (ids, wr, f, side, col = base2, tip = true) => {
+    put(ids, take('box', 2, 2, 1, [col]) || take('box', 2, 2, 3, [col]), V.add(wr, V.mul(f, 0.5)), Q(f, side));
+    for (const o of [-0.6, 0, 0.6]) {
+      put(ids, take('round', 1, 1, 3, [col]), V.add(V.add(wr, V.mul(f, 1.7)), V.mul(side, o)), Q(f, side));
+      if (tip && o === 0) put(ids, eye1(), V.add(V.add(wr, V.mul(f, 2.45)), V.mul(side, o)), Q(f, side));
+    }
+  };
+  b.astro = { kind };
+  let ok;
+  if (kind === 'dog') ok = astroDog(); else if (kind === 'spider') ok = astroSpider(); else ok = astroHuman();
+  let low = Infinity;
+  for (const p of b.pieces) if (p.world) low = Math.min(low, p.world.y - (p.h || 3) * 0.2);
+  if (isFinite(low)) for (const p of b.pieces) if (p.world) p.world.y -= low;
+  b.species = 'a' + kind;
+  return ok && b.pieces.length >= 30;
+
+  function astroHuman() {
+    const tall = R(0.9, 1.15), l1 = 3.6 * sc * tall, l2 = 3.6 * sc * tall, stride = R(0.4, 2.0) * sc, side = sg(), bend = R(0, 0.7) * sc;
+    const hipY = 1.5 + (l1 + l2) * 0.93 - bend, P0 = [0, hipY, 0], yaw = R(-0.3, 0.3);
+    const legs = {};
+    for (const s of [-1, 1]) {
+      const fwd = s === side, foot = [s * (1.1 * sc + R(0, 0.5)), 0.2, fwd ? -stride : stride * 0.5], ankle = V.add(foot, [0, 1.5, 0.2]), hip = [s * 1.1 * sc, hipY, 0];
+      legs[s] = { foot, ankle, hip, knee: ik(hip, ankle, l1, l2, [s * 0.1, 0, -1]) };
+    }
+    const lean = R(-0.05, 0.3), up = V.norm(rotX([0, 1, 0], -lean)), back = rotX([0, 0, 1], -lean), right = [1, 0, 0];
+    const at = (o, u, bk = 0, r = 0) => V.add(V.add(V.add(o, V.mul(up, u)), V.mul(back, bk)), V.mul(right, r));
+    const chestY = 3.4 * sc, Cc = at(P0, chestY), sw = 2.5 * sc;
+    run('Build the cone feet', ids => {
+      for (const s of [-1, 1]) {
+        const L = legs[s], fw = [0, 0, -1];
+        put(ids, take('round', 2, 2, 3, [dk]), V.add(L.foot, [0, 0.6, 0.2]), Q([0, 1, 0], [0, 0, 1]));
+        put(ids, take('slope', 2, 2, 3, [dk, base]), V.add(L.foot, [0, 0.55, -1.0]), Q([0, 1, 0], [0, 0, 1]));
+        if (rnd() < 0.6) put(ids, eye2() || eye1(), V.add(L.foot, [0, -0.05, 0.2]), Q([0, 1, 0], [0, 0, 1]));
+        put(ids, take('box', 2, 1, 1, [base2]) || take('box', 1, 1, 1, [base2]), V.add(L.foot, [0, 1.3, 0.35]), Q([0, 1, 0], [0, 0, 1]));
+        put(ids, ball(base2), L.ankle, I);
+      }
+    });
+    run('Build the cone shins', ids => {
+      for (const s of [-1, 1]) {
+        const L = legs[s], d = V.norm(V.sub(L.knee, L.ankle)), fw = V.norm(V.cross([1, 0, 0], d));
+        cone(ids, L.ankle, L.knee, [base, base2, base], 0.35 + 0.0);
+        // fat part is near the knee: swap by adding collars
+        for (const k of [0.45, 0.62, 0.78]) bandRing(ids, V.lerp(L.ankle, L.knee, k), d, k > 0.6 ? base2 : dk);
+        if (rnd() < 0.5) put(ids, take('slope', 2, 1, 3, [base2]) || take('slope', 2, 2, 3, [base2]), V.add(V.lerp(L.ankle, L.knee, 0.6), V.mul(fw, 1.0)), Q(d, V.mul(fw, -1)));
+        put(ids, ball(base2), L.knee, I);
+      }
+    });
+    run('Build the thin thighs', ids => {
+      for (const s of [-1, 1]) {
+        const L = legs[s], d = V.norm(V.sub(L.hip, L.knee));
+        rod(ids, L.knee, L.hip, dk);
+        put(ids, take('box', 1, 2, 3, [base]) || take('box', 2, 2, 3, [base]), V.add(V.lerp(L.knee, L.hip, 0.55), [0, 0, -0.55]), Q(d, [1, 0, 0]));
+        put(ids, ball(base2), L.hip, I);
+      }
+    });
+    run('Build the pelvis', ids => {
+      put(ids, take('box', 2, 2, 3, [dk]), P0, Q(up, back));
+      put(ids, take('round', 2, 2, 1, [base2]), at(P0, -0.7), Q(up, back));
+      for (const s of [-1, 1]) put(ids, take('round', 2, 2, 1, [base]), at(P0, 0, 0, s * 1.5), Q([s, 0, 0], up));
+      put(ids, ball(base2), at(P0, 1.2), I);
+      rod(ids, at(P0, 1.1), at(P0, chestY - 1.2), dk);
+    });
+    const slim = rnd() < 0.5;
+    run('Build the chest', ids => {
+      put(ids, take('box', 2, 2, 3, [base]), Cc, Q(up, back));
+      put(ids, take('box', 2, 2, 3, [base2]), at(Cc, 1.2), Q(up, back));
+      for (const s of [-1, 1]) {
+        put(ids, take('box', 2, 2, 3, [dk]), at(Cc, 1.2, 0, s * 2.0), Q(up, back));
+        put(ids, take('slope', 2, 2, 3, [base2]), at(Cc, 0, 0, s * 2.0), Q(V.norm(V.add(up, [0, -2, 0])), back));
+      }
+      put(ids, take('slope', 2, 2, 3, [base2]), at(Cc, -0.1, -1.4), Q(up, [0, -0.5, -1]));
+      const core = eye2() || gl('round', 1, 1, 1);
+      put(ids, core, at(Cc, 0.5, -1.05), Q([0, 0, -1], up));
+      for (const s of [-1, 1]) { const st = gl('box', 1, 2, 1) || gl('box', 2, 1, 1); if (rnd() < 0.8) put(ids, st, at(Cc, 1.2, -1.05, s * 1.5), Q([0, 0, -1], up)); }
+      const vent = take('box', 1, 2, 1, [dk]) || take('box', 2, 1, 1, [dk]);
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) put(ids, vent, at(Cc, 0.5 + i * 0.5, -1.05, s * 2.0), Q([0, 0, -1], up), { w: 2, d: 1 });
+    });
+    const shs = {}; for (const s of [-1, 1]) shs[s] = at(Cc, 1.5, 0, s * sw);
+    const stance = pk(['down', 'down', 'baton', 'point']);
+    run('Build the thin arms', ids => {
+      for (const s of [-1, 1]) {
+        const raise = stance === 'baton' && s === side ? 2.0 : stance === 'point' && s === side ? 1.2 : 0;
+        const u = V.norm(V.add(V.add(V.mul(right, s * 0.35), V.mul(up, raise ? raise * 0.5 - 0.6 : -1)), V.mul(back, raise ? -0.3 : R(-0.2, 0.2))));
+        const el = V.add(shs[s], V.mul(u, 3.0 * sc));
+        const f = raise ? V.norm(V.add(V.add(V.mul(up, raise > 1.5 ? 1 : 0.1), V.mul(back, -1.0)), V.mul(right, s * 0.3))) : V.norm(V.add(V.add(V.mul(up, -1), V.mul(back, R(-0.8, 0))), V.mul(right, s * 0.1)));
+        const wr = V.add(el, V.mul(f, 2.6 * sc)), fd = V.norm(V.sub(wr, el));
+        put(ids, ball(base2), shs[s], I);
+        cone(ids, el, shs[s], [base, base2], 0.5);
+        put(ids, ball(base2), el, I);
+        rod(ids, el, V.add(el, V.mul(fd, 0.9)), dk);
+        for (let i = 0; i < 2; i++) put(ids, take('round', 2, 2, 3, [i ? base2 : dk]), V.add(V.add(el, V.mul(fd, 1.5)), V.mul(fd, i * 1.2)), Q(fd, [0, 0, 1]));
+        put(ids, ball(base2), wr, I);
+        fingers(ids, V.add(wr, V.mul(fd, 0.4)), fd, V.norm(V.cross(fd, [0, 0, 1])).some(Math.abs) ? V.norm(V.cross(fd, [0, 0, 1])) : [1, 0, 0], base2, true);
+        if (raise > 1.5) rod(ids, V.add(wr, V.mul(fd, 1.0)), V.add(wr, V.mul(fd, 1.0 + 6 * sc)), dk);
+        shs[s].arm = { el, wr, fd };
+      }
+      for (const s of [-1, 1]) put(ids, take('round', 2, 2, 1, [base2]), at(Cc, 1.5, 0, s * (sw - 0.9)), Q([s, 0, 0], up));
+    });
+    const pack = pk(['jet', 'jet', 'wings', 'none']);
+    if (pack === 'jet') run('Build the jet pack', ids => {
+      const pc = at(Cc, 1.0, 1.9);
+      for (let i = 0; i < 2; i++) put(ids, take('round', 2, 2, 3, [dk]), at(pc, i * 1.2 - 0.6, 0, i ? 0.0 : 0), Q(up, back));
+      put(ids, eye2() || gl('round', 1, 1, 1), at(pc, 1.25), Q(up, back));
+      for (const s of [-1, 1]) put(ids, take('slope', 2, 2, 3, [base]), at(pc, 0.0, 0.2, s * 1.6), Q(up, V.mul(right, -s)));
+      const nz = deco(['spike'], [base2]);
+      put(ids, take('round', 1, 1, 3, [base2]), at(pc, -1.5), Q(up, back));
+      put(ids, nz || take('slope', 2, 2, 3, [base2]), at(pc, -2.2), Q(V.mul(up, -1), back));
+      rod(ids, at(Cc, 0.9, 0.9), at(pc, 0, -0.4), dk);
+    });
+    if (pack === 'wings') run('Build the wings', ids => {
+      const wt = gl('box', 4, 1, 1) || gl('box', 2, 1, 1) || K.take('box', 2, 1, 1, [glow]), wl = wt?.L || 2;
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+        const fu = V.norm(V.add(up, V.mul(right, s * (0.35 + i * 0.25))));
+        put(ids, wt, at(Cc, 1.6 + i * 0.4 + wl * 0.4, 1.35 + i * 0.25, s * (1.3 + i * 1.0)), Q(back, fu), { w: 1, d: wl });
+      }
+    });
+    run('Build the head', ids => {
+      const yawH = R(-0.4, 0.4), hb = rotY(back, yawH), hr = V.cross(up, hb), neck = at(Cc, 2.1), fw = V.mul(hb, -1);
+      rod(ids, at(Cc, 1.7), V.add(neck, V.mul(up, 0.6)), dk);
+      const hc = V.add(neck, V.mul(up, 1.6)), hq = Q(up, hb);
+      put(ids, ball(base2), neck, I);
+      put(ids, take('box', 2, 2, 3, [base2]), hc, hq);
+      put(ids, take('box', 2, 2, 1, [base]), V.add(hc, V.mul(up, 0.9)), hq);
+      const style = pk(['twin', 'twin', 'twin', 'cyclops', 'tri']);
+      const e2 = eye2();
+      if (style === 'cyclops') put(ids, e2 || eye1(), V.add(V.add(hc, V.mul(fw, 1.05)), V.mul(up, 0.2)), Q(fw, up));
+      else if (style === 'tri') for (const o of [-0.6, 0, 0.6]) put(ids, eye1(), V.add(V.add(hc, V.mul(fw, 1.05)), V.add(V.mul(hr, o), V.mul(up, 0.35))), Q(fw, up));
+      else for (const o of [-0.5, 0.5]) put(ids, e2 && rnd() < 0.5 ? e2 : eye1(), V.add(V.add(hc, V.mul(fw, 1.05)), V.add(V.mul(hr, o), V.mul(up, 0.25))), Q(fw, up));
+      for (const s of [-1, 1]) {
+        put(ids, take('round', 2, 2, 1, [dk]), V.add(hc, V.mul(hr, s * 1.05)), Q(V.mul(hr, s), up));
+        if (rnd() < 0.7) { const ad = V.norm(V.add(up, V.mul(hr, s * 0.45))); rod(ids, V.add(hc, V.add(V.mul(hr, s * 0.7), V.mul(up, 1.0))), V.add(hc, V.add(V.mul(hr, s * 1.8), V.mul(up, 3.0))), dk); put(ids, take('round', 1, 1, 1, [base2]), V.add(hc, V.add(V.mul(hr, s * 1.9), V.mul(up, 3.2))), Q(ad, hb)); }
+      }
+      if (rnd() < 0.5) put(ids, take('slope', 2, 2, 3, [dk]), V.add(hc, V.add(V.mul(up, 1.5), V.mul(hb, 0.6))), Q(up, V.mul(hb, -1)));
+    });
+    b.mechStyle = { arch: 'astro', pod: pack, weapon: stance, headType: 'twin' };
+    return true;
+  }
+
+  function astroDog() {
+    const bodyY = (3.6 + R(0, 0.8)) * sc, len = 3 + (S > 2 ? 1 : 0), zs = []; for (let i = 0; i < len; i++) zs.push((i - (len - 1) / 2) * 2);
+    const hy = bodyY, q0 = Q([0, 1, 0], [0, 0, 1]);
+    const hips = [], legs = [];
+    const front = zs[0], rear = zs[zs.length - 1];
+    for (const [z, fr] of [[front, true], [rear, false]]) for (const s of [-1, 1]) {
+      const hip = [s * 1.5 * sc, hy - 0.3, z], foot = [s * (1.9 * sc + R(0, 0.6)), 0.2, z + R(-0.8, 0.8)], ankle = V.add(foot, [0, 1.3, 0]), l = 2.8 * sc * (fr ? 1 : 1.05);
+      legs.push({ hip, foot, ankle, fr, s, knee: ik(hip, ankle, l, l, [s * 0.35, 0, fr ? 1 : -1]) });
+    }
+    run('Build the paws', ids => {
+      for (const L of legs) {
+        put(ids, take('round', 2, 2, 3, [dk]), V.add(L.foot, [0, 0.6, 0]), q0);
+        put(ids, take('box', 2, 2, 1, [base2]), V.add(L.foot, [0, 1.3, 0]), q0);
+        for (const o of [-0.45, 0.45]) put(ids, take('round', 1, 1, 1, [dk]), V.add(L.foot, [o, 0.05, -1.0]), q0);
+        put(ids, ball(base2), L.ankle, I);
+      }
+    });
+    run('Build the legs', ids => {
+      for (const L of legs) {
+        const dl = V.norm(V.sub(L.knee, L.ankle)), du = V.norm(V.sub(L.hip, L.knee));
+        rod(ids, L.ankle, L.knee, dk); put(ids, take('box', 1, 2, 3, [base]) || take('box', 2, 2, 3, [base]), V.lerp(L.ankle, L.knee, 0.5), Q(dl, [1, 0, 0]));
+        put(ids, ball(base2), L.knee, I);
+        rod(ids, L.knee, L.hip, dk);
+        bandRing(ids, V.lerp(L.knee, L.hip, 0.55), du, base2);
+        put(ids, take('round', 2, 2, 3, [base2]), V.lerp(L.knee, L.hip, 0.3), Q(du, [0, 0, 1]));
+      }
+    });
+    run('Build the body', ids => {
+      zs.forEach((z, i) => {
+        put(ids, take('box', 2, 2, 3, [i % 2 ? base : base2]), [0, hy, z], q0);
+        put(ids, take('box', 2, 2, 3, [base]), [0, hy + 1.2, z], q0);
+        put(ids, take('round', 2, 2, 1, [dk]), [0, hy - 0.9, z], q0);
+        for (const s of [-1, 1]) put(ids, take('round', 1, 1, 1, [i % 2 ? dk : base2]), [s * 1.05, hy + 0.2, z], Q([s, 0, 0], [0, 1, 0]));
+      });
+      for (const s of [-1, 1]) for (const z of [front, rear]) put(ids, take('round', 2, 2, 3, [dk]), [s * 1.5, hy - 0.3, z], Q([s, 0, 0], [0, 1, 0]));
+      if (rnd() < 0.7) put(ids, gl('box', 1, 2, 1) || take('box', 1, 2, 1, [base2]), [0, hy + 1.95, 0], q0);
+    });
+    run('Build the head', ids => {
+      const nb = [0, hy + 1.8, front - 1.0], hc = [0, hy + 4.3 * sc, front - 2.4 * sc], fw = [0, -0.1, -1];
+      for (const t of [0.2, 0.55, 0.9]) put(ids, take('round', 2, 2, 3, [dk, base]), V.lerp(nb, V.add(hc, [0, -1.2, 0.4]), t), Q(V.norm(V.sub(hc, nb)), [0, 0, 1]));
+      put(ids, take('box', 2, 2, 3, [base]), V.add(hc, [0, -0.6, 0.2]), q0);
+      put(ids, take('box', 2, 2, 3, [base2]), hc, q0);
+      put(ids, take('box', 2, 2, 1, [dk]), V.add(hc, [0, 0.95, 0]), q0);
+      put(ids, take('slope', 2, 2, 3, [dk]), V.add(hc, [0, -0.5, -1.7]), Q([0, 1, 0], [0, 0, 1]));
+      put(ids, take('round', 1, 1, 3, [dk]), V.add(hc, [0, -0.9, -2.5]), Q([0, 0, -1], [0, 1, 0]));
+      const e2 = eye2();
+      for (const s of [-1, 1]) {
+        put(ids, e2 || eye1(), V.add(hc, [s * 0.65, 0.65, -1.05]), Q([0, 0.2, -1], [0, 1, 0]));
+        const ear = V.add(hc, [s * 1.35, 0.7, 0.2]);
+        put(ids, ball(base2), ear, I);
+        put(ids, take('box', 1, 2, 3, [base]) || take('box', 2, 2, 3, [base]), V.add(ear, [s * 0.8, -1.0, 0]), Q(V.norm([s * 0.7, -1, 0]), [0, 0, 1]));
+        put(ids, take('slope', 2, 2, 3, [dk]), V.add(ear, [s * 1.1, -2.2, 0]), Q(V.norm([s * 0.5, -1, 0]), [s, 0, 0]));
+      }
+    });
+    run('Build the tail', ids => {
+      const t0 = [0, hy + 0.8, rear + 1.2];
+      put(ids, ball(base2), t0, I);
+      rod(ids, t0, V.add(t0, [0, 1.8 * sc, 2.2 * sc]), dk);
+      put(ids, eye1(), V.add(t0, [0, 2.0 * sc, 2.5 * sc]), Q(V.norm([0, 0.6, 1]), [0, 1, 0]));
+    });
+    b.mechStyle = { arch: 'astro', pod: 'dog', weapon: 'none', headType: 'dog' };
+    return true;
+  }
+
+  function astroSpider() {
+    const hy = (5.5 + R(0, 1.2)) * sc, Pc = [0, hy, 0], q0 = Q([0, 1, 0], [0, 0, 1]);
+    const legs = [];
+    for (const z of [-1.2, 1.6]) for (const s of [-1, 1]) {
+      const reach = (z < 0 ? R(5.5, 7.5) : R(4.5, 6.5)) * sc, tip = [s * reach, 0.2, z * R(1.8, 3.2)];
+      legs.push({ s, z, root: [s * 1.5, hy - 0.4, z * 0.6], tip, mid: [s * (reach * 0.5), hy * 0.55, z * 1.2] });
+    }
+    run('Build the blade legs', ids => {
+      for (const L of legs) {
+        const segs = [[L.root, L.mid, 0], [L.mid, L.tip, 1]];
+        for (const [a, c, k] of segs) {
+          const len = V.len(V.sub(c, a)), d = V.norm(V.sub(c, a)), n = Math.max(2, Math.round(len / 1.15)), side = V.norm(V.cross(d, [0, 0, 1]));
+          for (let i = 0; i < n; i++) {
+            const t = (i + 0.5) / n, p = V.add(a, V.mul(d, (i + 0.5) * len / n)), w = k ? 1 - t * 0.85 : 1;
+            const part = k ? (t < 0.45 ? take('box', 2, 2, 3, [i % 2 ? dk : base]) : t < 0.75 ? take('box', 2, 1, 3, [dk]) || take('box', 1, 1, 3, [dk]) : take('round', 1, 1, 3, [dk])) : take('round', 1, 1, 3, [dk]);
+            put(ids, part, p, Q(d, side));
+          }
+        }
+        put(ids, ball(base2), L.root, I); put(ids, ball(base2), L.mid, I);
+        const tipd = V.norm(V.sub(L.tip, L.mid)), sp = deco(['spike'], [dk, base]);
+        put(ids, sp || take('slope', 2, 2, 3, [dk]), V.add(L.tip, V.mul(tipd, 0.5)), Q(tipd, [0, 0, 1]));
+        for (const k of [0.3, 0.5]) put(ids, take('box', 2, 1, 1, [base2]) || take('box', 1, 1, 1, [base2]), V.add(V.lerp(L.mid, L.tip, k), [0, 0.9 * (1 - k), 0]), q0);
+      }
+    });
+    run('Build the hips', ids => {
+      put(ids, take('box', 2, 2, 3, [dk]), V.add(Pc, [0, -0.3, 0]), q0);
+      for (const s of [-1, 1]) put(ids, take('box', 2, 2, 3, [base]), V.add(Pc, [s * 1.2, 0, 0.2]), q0);
+      put(ids, take('round', 2, 2, 1, [base2]), V.add(Pc, [0, -1.2, 0]), q0);
+    });
+    run('Build the torso', ids => {
+      const tc = V.add(Pc, [0, 1.8, 0]);
+      put(ids, take('box', 2, 2, 3, [base]), tc, q0);
+      put(ids, take('box', 2, 2, 3, [dk]), V.add(tc, [0, 1.2, 0]), q0);
+      for (const s of [-1, 1]) {
+        put(ids, take('slope', 2, 2, 3, [base2]), V.add(tc, [s * 1.9, 1.2, -0.2]), Q([0, 1, 0], [-s, 0, 0]));
+        put(ids, take('box', 2, 2, 3, [dk]), V.add(tc, [s * 2.0, 0.2, 0.2]), q0);
+      }
+      put(ids, eye2() || eye1(), V.add(tc, [0, 0.4, -1.05]), Q([0, 0, -1], [0, 1, 0]));
+      for (const o of [-0.6, 0.6]) put(ids, eye1(), V.add(tc, [o, -0.5, -1.05]), Q([0, 0, -1], [0, 1, 0]));
+    });
+    run('Build the head', ids => {
+      const hc = V.add(Pc, [0, 5.4, -0.2]);
+      put(ids, ball(base2), V.add(Pc, [0, 4.3, 0]), I);
+      put(ids, take('box', 2, 2, 3, [dk]), hc, q0);
+      put(ids, take('slope', 2, 2, 3, [dk]), V.add(hc, [0, 1.1, 0.3]), Q([0, 1, 0], [0, 0, 1]));
+      for (const o of [-0.75, 0.75]) { put(ids, eye1(), V.add(hc, [o, 0.1, -1.05]), Q([0, 0, -1], [0, 1, 0])); put(ids, eye1(), V.add(hc, [o * 2.0, -0.2, -0.6]), Q([0, 0, -1], [0, 1, 0])); }
+      for (const s of [-1, 1]) put(ids, take('round', 2, 2, 3, [base]), V.add(hc, [s * 1.5, -0.2, -0.4]), Q([0, 0, 1], [0, 1, 0]));
+    });
+    run('Build the claw arms', ids => {
+      for (const s of [-1, 1]) {
+        const sh = V.add(Pc, [s * 2.6, 3.4, 0]), el = V.add(sh, [s * 1.6 * sc, -1.6, -1.0]), wr = V.add(el, [s * 0.9, -2.4 * sc, -2.0]), fd = V.norm(V.sub(wr, el));
+        put(ids, ball(base2), sh, I); rod(ids, sh, el, dk); put(ids, ball(base2), el, I); cone(ids, el, wr, [base, dk], 0.4);
+        const side = V.norm(V.cross(fd, [0, 1, 0]));
+        put(ids, ball(base2), wr, I); fingers(ids, wr, fd, side, dk, true);
+      }
+    });
+    run('Add the wing blades', ids => {
+      const wt = gl('box', 4, 1, 1) || gl('box', 2, 1, 1) || K.take('box', 2, 1, 1, [glow]), wl = wt?.L || 2;
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) put(ids, wt, V.add(Pc, [s * (2.0 + wl / 2 + i * wl * 0.85), 4.9 + i * 0.4, 0.3]), Q(V.norm([-s * 0.15, 1, 0]), [s, 0, 0]), { w: 1, d: wl });
+    });
+    b.mechStyle = { arch: 'astro', pod: 'spider', weapon: 'none', headType: 'spider' };
+    return true;
+  }
+}
+
 // ---- Posed creatures: monsters, dinosaurs and animals built on a real skeleton ----
 // Bodies are ellipsoids of 2x2 bricks on a tilted grid; legs use IK; necks and tails follow curves.
 function creatureKit(b) {
@@ -1572,7 +1876,7 @@ const CREATURE_SETS = {
   animal: ['dog', 'cat', 'horse', 'giraffe', 'bird', 'bunny', 'turtle', 'elephant', 'bear'],
 };
 const SPECIES = {
-  mframe: 'Frame mech', mronin: 'Ronin mech', mtrooper: 'Trooper mech', mgundam: 'Gundam-style mech', msquad: 'Squad mech',
+  mframe: 'Frame mech', mronin: 'Ronin mech', mtrooper: 'Trooper mech', mgundam: 'Gundam-style mech', msquad: 'Squad mech', ahuman: 'Astro bot', adog: 'Astro dog', aspider: 'Blade spider',
   rex: 'T. rex', raptor: 'Raptor', sauropod: 'Long-neck', trike: 'Triceratops', stego: 'Stegosaurus', ankylo: 'Ankylosaurus', spino: 'Spinosaurus',
   brute: 'Brute', spider: 'Giant spider', scorpion: 'Scorpion', blob: 'Tentacle blob', serpent: 'Sea serpent', hydra: 'Three-headed hydra', cyclops: 'Cyclops', bug: 'Mega bug', dragon: 'Dragon',
   dog: 'Dog', cat: 'Cat', horse: 'Horse', giraffe: 'Giraffe', bird: 'Bird', bunny: 'Bunny', turtle: 'Turtle', elephant: 'Elephant', bear: 'Bear',
