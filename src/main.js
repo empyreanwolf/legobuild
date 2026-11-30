@@ -566,7 +566,7 @@ sc('scanbuild').addEventListener('click', () => {
   store.set('btb2:set:' + num, JSON.stringify(data));
   sc('scandlg').close();
   const kind = scan.guess.kind;
-  run({ sets: [num], mode: ['robot', 'mech', 'monster', 'animal', 'car', 'spaceship', 'house', 'blaster', 'dinosaur', 'castle', 'boat', 'plane'].includes(kind) ? kind : 'surprise' });
+  run({ sets: [num], mode: ['robot', 'mech', 'monster', 'animal', 'car', 'spaceship', 'house', 'blaster', 'insect', 'dinosaur', 'castle', 'boat', 'plane'].includes(kind) ? kind : 'surprise' });
 });
 
 

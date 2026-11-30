@@ -24,10 +24,11 @@ export const KINDS = {
   car: { label: 'Car', plans: ['bcar'], fallback: ['car'] },
   spaceship: { label: 'Spaceship', plans: ['bship'], fallback: ['ship'] },
   house: { label: 'House', plans: ['bhouse'], fallback: ['house'] },
-  blaster: { label: 'Blaster', plans: ['blaster'] },
+  blaster: { label: 'Blaster', plans: ['bblaster'], fallback: ['blaster'] },
+  insect: { label: 'Insect', plans: ['binsect'], fallback: ['spider'] },
   dinosaur: { label: 'Dinosaur', plans: ['pdino'], fallback: ['dino'] },
-  castle: { label: 'Castle tower', plans: ['castle'] },
-  boat: { label: 'Boat', plans: ['boat'] },
+  castle: { label: 'Castle', plans: ['bcastle'], fallback: ['castle'] },
+  boat: { label: 'Boat', plans: ['bboat'], fallback: ['boat'] },
   plane: { label: 'Plane', plans: ['plane'] },
 };
 
@@ -43,10 +44,11 @@ const NAMES = {
   castle: { pre: ['Iron', 'Raven', 'Stone', 'Dragon', 'Silver'], core: ['Keep', 'Tower', 'Watch', 'Spire', 'Fort'], suf: [''] },
   boat: { pre: ['Salty', 'Lucky', 'Sea', 'Captain', 'Blue'], core: ['Gull', 'Tugboat', 'Clipper', 'Mariner', 'Dolphin'], suf: ['', ' II'] },
   plane: { pre: ['Sky', 'Jet', 'Cloud', 'Prop', 'Air'], core: ['Hopper', 'Hawk', 'Cruiser', 'Swift', 'Runner'], suf: [' 1', ' 77', ''] },
+  insect: { pre: ['Buzz', 'Tiny', 'Sir', 'Dotty', 'Zippy', 'Fuzzy', 'Captain'], core: ['Skitter', 'Wing', 'Antenna', 'Crawler', 'Flutter', 'Chomp', 'Buzzer'], suf: ['', ' Jr', ' the Great'] },
   blaster: { pre: ['Mega', 'Laser', 'Photon', 'Proton', 'Turbo', 'Sonic'], core: ['Blaster', 'Zapper', 'Ray', 'Stunner', 'Pulse'], suf: [' 9000', ' X', ' Mk III', ''] },
 };
 
-const PLAN_LABEL = { bcar: 'Car', bship: 'Starfighter', bhouse: 'House', pmonster: 'Monster', pdino: 'Dinosaur', panimal: 'Animal', posed: 'Posed mech', mech: 'Jointed mech', biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
+const PLAN_LABEL = { bboat: 'Boat', bcastle: 'Castle', binsect: 'Insect', bblaster: 'Blaster', bcar: 'Car', bship: 'Starfighter', bhouse: 'House', pmonster: 'Monster', pdino: 'Dinosaur', panimal: 'Animal', posed: 'Posed mech', mech: 'Jointed mech', biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
 
 class Builder {
   constructor(inv, rand) {
@@ -1563,6 +1565,565 @@ function astroBot(b, S, kind) {
   }
 }
 
+// ---- Shared kit for world-placed builds (boats, castles, insects, blasters) ----
+function wkit(b) {
+  const K = creatureKit(b), { put, run, deco } = K;
+  const rnd = b.rand, R = (a, c) => a + (c - a) * rnd(), pk = a => a[Math.floor(rnd() * a.length)];
+  const Q = frameQuat, UP = Q([0, 1, 0], [0, 0, 1]), P = b.pal;
+  const uniq = arr => [...new Map(arr.filter(Boolean).map(c => [c.id, c])).values()];
+  const trans = uniq(b.types.filter(t => t.color.trans && t.count >= 1).map(t => t.color));
+  const glow = trans.length ? pk(trans) : P.accent || P.primary;
+  const greys = uniq(b.types.filter(t => /Gray|Grey|Black|Tan|Brown|White/.test(t.color.name) && !t.color.trans && t.count >= 3).map(t => t.color));
+  const get = (shape, wx, wz, h, cols) => {
+    for (const [a, c] of [[wx, wz], [2, 2], [1, 2], [2, 1], [1, 1]]) { const t = K.take(shape, a, c, h, cols); if (t) return [t, a, c]; }
+    return [null];
+  };
+  // Axis-aligned block centred on pos. wx and wz are its footprint in studs.
+  const blk = (ids, cols, wx, wz, h, pos, shape = 'box') => { const [t, a, c] = get(shape, wx, wz, h, cols); if (!t) return null; put(ids, t, pos, UP, { w: a, d: c }); return t; };
+  // Slope whose sloped face looks toward `face`.
+  const slp = (ids, cols, across, along, pos, face) => { const [t, a, c] = get('slope', across, along, 3, cols); if (!t) return null; put(ids, t, pos, Q([0, 1, 0], V.mul(face, -1)), { w: a, d: c }); return t; };
+  const axisHint = ax => (Math.abs(ax[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0]);
+  const rod = (ids, a, c, col, th = 3) => {
+    const len = V.len(V.sub(c, a)); if (len < 0.3) return;
+    const d = V.norm(V.sub(c, a)), n = Math.max(1, Math.round(len / (th === 3 ? 1.2 : 0.4)));
+    for (let i = 0; i < n; i++) put(ids, K.take('round', 1, 1, th, [col]), V.add(a, V.mul(d, (i + 0.5) * len / n)), Q(d, axisHint(d)));
+  };
+  // Round piece (1x1 or 2x2) standing on `axis`.
+  const cyl = (ids, cols, d, h, pos, axis = [0, 1, 0]) => put(ids, K.take('round', d, d, h, cols), pos, Q(axis, axisHint(axis)));
+  const tile = (ids, cols, x0, x1, z0, z1, y, h, shape = 'box', skip) => {
+    const nx = Math.max(1, Math.round((x1 - x0) / 2)), nz = Math.max(1, Math.round((z1 - z0) / 2)), ux = (x1 - x0) / nx, uz = (z1 - z0) / nz;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      if (skip && skip(i, j)) continue;
+      blk(ids, [cols[(i + j) % cols.length]], Math.round(ux), Math.round(uz), h, [x0 + ux * (i + 0.5), y, z0 + uz * (j + 0.5)], shape);
+    }
+  };
+  // A run of 1xN bricks laid along z (alongZ) or x.
+  const strip = (ids, col, along, a0, len, fixed, y, h) => {
+    let c = a0; const end = a0 + len;
+    while (c < end - 0.01) {
+      const n = end - c >= 4 ? 4 : end - c >= 2 ? 2 : 1;
+      blk(ids, [col], along === 'z' ? 1 : n, along === 'z' ? n : 1, h, along === 'z' ? [fixed, y, c + n / 2] : [c + n / 2, y, fixed]);
+      c += n;
+    }
+  };
+  return { K, put, run, deco, rnd, R, pk, Q, UP, P, uniq, glow, greys, get, blk, slp, rod, cyl, tile, strip, take: K.take, ball: K.ball };
+}
+
+// ---- Boats: curved brick hulls, five kinds ----
+function brickBoat(b, S) {
+  const k = wkit(b), { blk, slp, rod, cyl, tile, strip, run, put, rnd, R, pk, glow, P, UP, Q, greys, take } = k;
+  const style = globalThis.__boat || ['sail', 'galleon', 'tug', 'speed', 'viking'][(Math.imul(CSEED ^ 0x51ed, 0x85ebca6b) >>> 9) % 5];
+  const L = 2 * Math.round(Z({ sail: [8, 10, 12, 14, 16, 18, 20], galleon: [10, 12, 14, 16, 18, 20, 22], tug: [8, 10, 10, 12, 14, 16, 18], speed: [8, 10, 10, 12, 14, 16, 18], viking: [10, 12, 14, 16, 18, 20, 22] }[style], S) / 2);
+  const W = 2 * Math.round(Z(style === 'speed' ? [4, 4, 4, 4, 6, 6, 6] : [4, 4, 4, 6, 6, 6, 8], S) / 2);
+  const hc = style === 'speed' ? 2 : Z(style === 'galleon' ? [2, 3, 3, 4, 4, 5, 5] : [2, 2, 2, 3, 3, 4, 4], S);
+  const hullC = P.primary, trim = P.secondary || hullC, dark = greys.find(c => /Black|Dark/.test(c.name)) || P.joint || trim, white = greys.find(c => /White/.test(c.name)) || P.secondary || trim, deckC = greys.find(c => /Tan|Brown/.test(c.name)) || P.joint || trim, acc = P.accent || trim;
+  const prof = (z, c) => {
+    const u = z / (L / 2);
+    const f = style === 'viking' ? Math.max(0.2, 1 - Math.abs(u) ** 2.2) : u < -0.25 ? Math.max(0.2, 1 - ((-u - 0.25) / 0.75) ** 1.4) : u > 0.8 ? 0.85 : 1;
+    return (W / 2) * f * (0.75 + 0.25 * (hc > 1 ? c / (hc - 1) : 1));
+  };
+  const xs = [], zs = [];
+  for (let i = 0; i < W / 2; i++) xs.push(-W / 2 + 1 + 2 * i);
+  for (let j = 0; j < L / 2; j++) zs.push(-L / 2 + 1 + 2 * j);
+  const inC = (x, z, c) => zs.length && Math.abs(x) <= prof(z, c) + 0.01 && z >= -L / 2 && z <= L / 2;
+  const deckClosed = style !== 'sail' && style !== 'viking';
+  const deckY = hc * 1.2 + (deckClosed ? 0.4 : 0), sternZ = L / 2, bowZ = -L / 2;
+  run('Build the hull', ids => {
+    for (let c = 0; c < hc; c++) for (const x of xs) for (const z of zs) {
+      if (!inC(x, z, c)) continue;
+      const edge = !(inC(x - 2, z, c) && inC(x + 2, z, c) && inC(x, z - 2, c) && inC(x, z + 2, c));
+      if (c > 0 && !edge) continue;
+      blk(ids, [c === hc - 1 && hc > 1 ? trim : c === 0 && hc > 2 ? dark : hullC], 2, 2, 3, [x, (c + 0.5) * 1.2, z]);
+    }
+    // Pointed bow: a slope on the very tip.
+    const tip = zs.find(z => inC(0.01, z, hc - 1) || inC(1, z, hc - 1));
+    if (tip !== undefined && style !== 'viking') for (const x of xs) if (inC(x, tip, hc - 1) && !inC(x, tip - 2, hc - 1)) slp(ids, [hullC], 2, 2, [x, (hc - 0.5) * 1.2, tip - 2], [0, 0, -1]);
+  });
+  if (deckClosed) run('Lay the deck', ids => { for (const x of xs) for (const z of zs) if (inC(x, z, hc - 1)) blk(ids, [deckC], 2, 2, 1, [x, hc * 1.2 + 0.2, z]); });
+  const rowZ = (ids, col, x, z0, len, y) => strip(ids, col, 'z', z0, len, x, y, 3);
+  const rowX = (ids, col, z, x0, len, y) => strip(ids, col, 'x', x0, len, z, y, 3);
+  const mast = (ids, x, z, h, col = dark) => rod(ids, [x, deckY, z], [x, deckY + h, z], col);
+  const flag = (ids, x, y, z, col = acc) => { blk(ids, [col], 1, 2, 1, [x, y, z + 1.1]); cyl(ids, [dark], 1, 1, [x, y + 0.4, z]); };
+  if (style === 'sail') {
+    const mh = L * 0.95, mz = bowZ + L * 0.38, n = Math.max(3, Math.floor(mh / 1.2) - 1);
+    run('Step the mast and boom', ids => {
+      mast(ids, 0, mz, mh); flag(ids, 0, deckY + mh + 0.4, mz);
+      rod(ids, [0, deckY + 1.0, mz + 0.4], [0, deckY + 1.0, sternZ - 0.6], dark);
+      if (rnd() < 0.7) { const cz = sternZ - 3; for (const x of [-1, 1]) if (inC(x, cz, hc - 1)) { blk(ids, [trim], 2, 2, 3, [x, deckY + 0.6, cz]); blk(ids, [trim], 2, 2, 3, [x, deckY + 1.8, cz]); } blk(ids, [hullC], 2, 2, 1, [0, deckY + 2.6, cz]); }
+    });
+    run('Hoist the sails', ids => {
+      const aft = (sternZ - 1 - mz) * 0.92, fore = (mz - bowZ - 1) * 0.85;
+      for (let r = 0; r < n; r++) {
+        const y = deckY + 1.7 + r * 1.2, f = 1 - r / (n + 0.5);
+        if (y + 0.6 > deckY + mh) break;
+        rowZ(ids, white, 0, mz + 0.5, Math.max(1, Math.round(aft * f)), y);
+        if (r < n - 1) rowZ(ids, r % 2 ? trim : white, 0, mz - 0.5 - Math.max(1, Math.round(fore * (1 - r / (n - 0.2)))), Math.max(1, Math.round(fore * (1 - r / (n - 0.2)))), y);
+      }
+    });
+  } else if (style === 'galleon') {
+    const mh = L * 0.85, ms = [[bowZ + L * 0.33, 1], [bowZ + L * 0.66, 0.75]];
+    run('Build the stern castle', ids => {
+      const z0 = sternZ - 5;
+      for (let c = hc; c < hc + 2; c++) for (const x of xs) for (const z of zs) {
+        if (z < z0 || !inC(x, z, hc - 1)) continue;
+        const edge = !(inC(x - 2, z, hc - 1) && inC(x + 2, z, hc - 1) && z + 2 <= sternZ && z - 2 >= z0 - 0.01);
+        if (!edge) continue;
+        const glass = c === hc + 0 && z > sternZ - 2 && rnd() < 0.8;
+        if (glass) { blk(ids, [glow], 2, 1, 3, [x, (c + 0.5) * 1.2, z + 0.5]); blk(ids, [trim], 2, 1, 3, [x, (c + 0.5) * 1.2, z - 0.5]); } else blk(ids, [c === hc + 1 ? trim : hullC], 2, 2, 3, [x, (c + 0.5) * 1.2, z]);
+      }
+      for (const x of xs) for (const z of zs) if (z >= z0 && inC(x, z, hc - 1)) blk(ids, [deckC], 2, 2, 1, [x, (hc + 2) * 1.2 + 0.2, z]);
+    });
+    run('Raise the masts and square sails', ids => {
+      for (const [mz, sc] of ms) {
+        const h = mh * sc; mast(ids, 0, mz, h);
+        const tiers = Math.max(2, Math.round(h / 4.6));
+        for (let t = 0; t < tiers; t++) {
+          const y0 = deckY + 1.2 + t * (h - 2) / tiers, wd = Math.max(2, 2 * Math.round((W + 2) * (1 - t * 0.2) / 2));
+          rod(ids, [-wd / 2 - 0.5, y0 + 3.6 / tiers * 0.0 + 3.2, mz], [wd / 2 + 0.5, y0 + 3.2, mz], dark);
+          for (let r = 0; r < 2; r++) rowX(ids, r ? white : t % 2 ? trim : white, mz - 0.5 - Math.sin(t) * 0.2, -wd / 2, wd, y0 + 0.6 + r * 1.2);
+        }
+        cyl(ids, [dark], 2, 1, [0, deckY + h + 0.2, mz]); flag(ids, 0, deckY + h + 0.6, mz);
+      }
+      rod(ids, [0, deckY + 0.8, bowZ + 1], [0, deckY + 2.6, bowZ - 3], dark);
+    });
+    run('Add the cannons', ids => {
+      for (const z of zs) { if (z < bowZ + 3 || z > sternZ - 6) continue; for (const s of [-1, 1]) { const x = s * (prof(z, 1) + 0.9); put(ids, take('round', 1, 1, 3, [dark]), [x, 1.8, z], Q([1, 0, 0], [0, 1, 0])); put(ids, take('round', 1, 1, 1, [P.accent || dark]), [x + s * 0.8, 1.8, z], Q([s, 0, 0], [0, 1, 0])); } }
+    });
+  } else if (style === 'tug') {
+    run('Build the cabin', ids => {
+      const cz = sternZ - 3, wallH = Z([1, 1, 2, 2, 2, 2, 3], S) + 1;
+      for (let c = 0; c < wallH; c++) for (const x of [-1, 1]) for (const dz of [-2, 0]) {
+        const z = cz + dz, out = [[x, 0], [0, dz < 0 ? -1 : 1]];
+        if (!inC(x, z, hc - 1)) continue;
+        const front = dz < 0, win = c === 1 || (c === 0 && wallH === 1);
+        if (win && front) { blk(ids, [glow], 2, 1, 3, [x, deckY + (c + 0.5) * 1.2, z - 0.5]); blk(ids, [white], 2, 1, 3, [x, deckY + (c + 0.5) * 1.2, z + 0.5]); }
+        else blk(ids, [c === wallH - 1 ? trim : white], 2, 2, 3, [x, deckY + (c + 0.5) * 1.2, z]);
+      }
+      const ry = deckY + wallH * 1.2 + 0.2;
+      for (const x of [-1, 1]) for (const dz of [-2, 0]) blk(ids, [hullC], 2, 2, 1, [x, ry, cz + dz]);
+      cyl(ids, [dark, trim], 2, 3, [0, ry + 0.8, cz - 1]); cyl(ids, [acc], 2, 3, [0, ry + 2.0, cz - 1]); cyl(ids, [dark], 2, 1, [0, ry + 2.8, cz - 1]);
+      cyl(ids, [white], 2, 1, [W / 2 + 0.2, deckY + 1.0, cz], [1, 0, 0]);
+      put(ids, take('round', 1, 1, 1, [glow]), [0, ry + 0.6, cz + 1.3], Q([0, 1, 0], [0, 0, 1]));
+    });
+    run('Add the fenders and winch', ids => {
+      for (const x of xs) if (inC(x, bowZ + 1, 0)) cyl(ids, [dark], 2, 1, [x, 0.6, zs[0] - 1.2], [0, 0, -1]);
+      mast(ids, 0, bowZ + 3, 4); cyl(ids, [acc], 2, 1, [0, deckY + 0.6, bowZ + 4]);
+    });
+  } else if (style === 'speed') {
+    run('Add the windshield and seats', ids => {
+      const wz = bowZ + L * 0.42;
+      for (const x of xs) if (inC(x, wz, hc - 1)) { slp(ids, [glow], 2, 2, [x, deckY + 0.6, wz], [0, 0, -1]); }
+      for (const x of xs) for (const z of [wz + 3, wz + 5]) if (inC(x, z, hc - 1) && z < sternZ - 1) { blk(ids, [dark], 2, 2, 3, [x, deckY + 0.6, z]); blk(ids, [trim], 1, 2, 3, [x, deckY + 1.8, z + 0.5]); }
+      for (const s of [-1, 1]) strip(ids, acc, 'z', bowZ + 3, L - 6, s * (W / 2 - 0.5), deckY + 0.2, 1);
+    });
+    run('Add the outboard engines', ids => {
+      for (const x of W > 4 ? [-2, 2] : [0]) { blk(ids, [dark], 2, 2, 3, [x, deckY + 0.6, sternZ + 1]); put(ids, take('round', 1, 1, 3, [dark]), [x, deckY - 0.5, sternZ + 2.0], Q([0, 1, 0], [0, 0, 1])); rod(ids, [x, deckY - 1.0, sternZ + 2.0], [x, 0.4, sternZ + 2.0], dark); cyl(ids, [trim], 2, 1, [x, 0.2, sternZ + 2.0], [0, 0, 1]); }
+      slp(ids, [trim], 2, 2, [0, deckY + 1.2, sternZ - 0.4], [0, 0, 1]);
+    });
+  } else {
+    run('Raise the dragon prow and stern', ids => {
+      const px = (z, c) => prof(z, c);
+      for (const [z, dir] of [[bowZ, -1], [sternZ, 1]]) {
+        const z0 = z - dir * 1.2;
+        for (let i = 0; i < 4; i++) blk(ids, [i % 2 ? trim : hullC], 2, 2, 3, [0, deckY + (i + 0.5) * 1.2 + 0.1, z0 + dir * i * 0.45]);
+        slp(ids, [trim], 2, 2, [0, deckY + 4.8 + 0.6, z0 + dir * 1.8], [0, 0, dir]);
+        if (dir < 0) {
+          blk(ids, [hullC], 2, 2, 3, [0, deckY + 6.0 + 0.6, z0 - 0.4]);
+          for (const s of [-1, 1]) put(ids, take('round', 1, 1, 1, [glow]), [s * 0.5, deckY + 6.8, z0 - 1.45], Q([0, 0, -1], [0, 1, 0]));
+          slp(ids, [dark], 2, 2, [0, deckY + 6.0 + 0.6, z0 - 2.2], [0, 0, -1]);
+          for (const s of [-1, 1]) rod(ids, [s * 0.9, deckY + 7.0, z0 - 0.2], [s * 1.6, deckY + 8.6, z0 + 0.6], trim);
+        }
+      }
+    });
+    run('Hang the shields and oars', ids => {
+      let i = 0;
+      for (const z of zs) { if (Math.abs(z) > L / 2 - 2) continue; for (const s of [-1, 1]) { const x = s * (prof(z, hc - 1) + 0.15); cyl(ids, [i % 2 ? acc : white], 2, 1, [x, hc * 1.2 - 0.4, z], [s, 0, 0]); rod(ids, [s * (prof(z, hc - 1) - 0.4), hc * 1.2 + 0.4, z + 1.0], [s * (prof(z, hc - 1) + 3.0), 0.6, z + 1.6], dark); } i++; }
+    });
+    run('Raise the mast and striped sail', ids => {
+      const mh = L * 0.75; mast(ids, 0, 0, mh); rod(ids, [-W / 2 - 1.5, deckY + mh - 1.4, 0], [W / 2 + 1.5, deckY + mh - 1.4, 0], dark);
+      const wd = W + 2;
+      for (let r = 0; r < Math.max(2, Math.floor((mh - 2.6) / 1.2)); r++) rowX(ids, r % 2 ? white : acc, -0.3, -wd / 2, wd, deckY + 0.7 + r * 1.2);
+      flag(ids, 0, deckY + mh + 0.4, 0);
+      for (const s of [-1, 1]) blk(ids, [deckC], 1, 2, 3, [s * 0.5, deckY + 0.6, 2.2]);
+    });
+  }
+  b.species = 'boat_' + style;
+  b.noFinish = true;
+  let low = Infinity;
+  for (const p of b.pieces) if (p.world) low = Math.min(low, p.world.y - (p.h || 3) * 0.2);
+  if (isFinite(low)) for (const p of b.pieces) if (p.world) p.world.y -= low;
+  return b.pieces.length >= 20;
+}
+
+// ---- Castles: round towers, curtain walls, gatehouses, cone roofs ----
+function brickCastle(b, S) {
+  const k = wkit(b), { blk, slp, rod, cyl, run, put, rnd, glow, P, Q, greys, take } = k;
+  const style = globalThis.__castle || ['keep', 'tower', 'fortress'][(Math.imul(CSEED ^ 0x2c1b, 0x85ebca6b) >>> 8) % 3];
+  const stone = greys.filter(c => /Gray|Grey|Tan|White/.test(c.name)), s1 = stone[0] || P.secondary || P.primary, s2 = stone[1] || s1;
+  const roofC = P.primary, flagC = P.accent || P.secondary || roofC, dark = greys.find(c => /Black|Dark/.test(c.name)) || s2;
+  const H = Z([3, 4, 5, 6, 7, 8, 9], S);
+  const ringPts = (cx, cz, r, n) => Array.from({ length: n }, (_, i) => [cx + Math.cos(i * 2 * Math.PI / n) * r, cz + Math.sin(i * 2 * Math.PI / n) * r]);
+  const col = (c, i) => ((c + i) & 1 ? s2 : s1);
+  // Round tower: a ring of 2x2 round bricks with arrow slits, battlements and an optional cone roof.
+  const tower = (ids, cx, cz, r, courses, roof = true) => {
+    const pts = ringPts(cx, cz, r, r > 2.2 ? 10 : 8);
+    for (let c = 0; c < courses; c++) pts.forEach(([x, z], i) => {
+      if (c % 3 === 1 && i % 3 === 0) put(ids, take('round', 1, 1, 3, [dark]), [x, (c + 0.5) * 1.2, z], Q([0, 1, 0], [0, 0, 1]));
+      else cyl(ids, [col(c, i)], 2, 3, [x, (c + 0.5) * 1.2, z]);
+    });
+    const ty = courses * 1.2;
+    pts.forEach(([x, z], i) => { cyl(ids, [s2], 2, 1, [x, ty + 0.2, z]); if (!roof && i % 2 === 0) cyl(ids, [col(1, i)], 2, 3, [x, ty + 1.0, z]); });
+    if (roof) {
+      pts.forEach(([x, z]) => cyl(ids, [roofC], 2, 3, [cx + (x - cx) * 0.8, ty + 1.0, cz + (z - cz) * 0.8]));
+      pts.filter((_, i) => i % 2 === 0).forEach(([x, z]) => cyl(ids, [roofC], 2, 3, [cx + (x - cx) * 0.4, ty + 2.2, cz + (z - cz) * 0.4]));
+      cyl(ids, [roofC], 2, 3, [cx, ty + 3.4, cz]); rod(ids, [cx, ty + 4.0, cz], [cx, ty + 5.8, cz], dark);
+      blk(ids, [flagC], 2, 1, 1, [cx + 1.0, ty + 5.4, cz]);
+    }
+  };
+  // Straight wall of 2x2 bricks with merlons; `gap` leaves a gateway.
+  const wall = (ids, x0, z0, x1, z1, courses, gap) => {
+    const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)) / 2)), dx = (x1 - x0) / n, dz = (z1 - z0) / n;
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + dx * i, z = z0 + dz * i, g = gap && gap(i, n);
+      for (let c = 0; c < courses; c++) if (!(g && c < 3)) blk(ids, [col(c, i)], 2, 2, 3, [x, (c + 0.5) * 1.2, z]);
+      blk(ids, [s1], 2, 2, 1, [x, courses * 1.2 + 0.2, z]);
+      if (i % 2 === 0) blk(ids, [s2], 2, 2, 3, [x, courses * 1.2 + 1.0, z]);
+    }
+  };
+  // Square keep with window rows and a stepped hip roof.
+  const keep = (ids, cx, cz, nx, nz, courses) => {
+    const cell = (i, j, a, d) => [cx + (i - (a - 1) / 2) * 2, cz + (j - (d - 1) / 2) * 2];
+    for (let c = 0; c < courses; c++) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      if (!(i === 0 || j === 0 || i === nx - 1 || j === nz - 1)) continue;
+      const [x, z] = cell(i, j, nx, nz), y = (c + 0.5) * 1.2, front = j === 0 && i > 0 && i < nx - 1;
+      if (c % 3 === 1 && front) { blk(ids, [glow], 2, 1, 3, [x, y, z - 0.5]); blk(ids, [s1], 2, 1, 3, [x, y, z + 0.5]); }
+      else blk(ids, [col(c, i + j)], 2, 2, 3, [x, y, z]);
+    }
+    const ty = courses * 1.2;
+    let a = nx, d = nz, ry = ty;
+    while (a >= 1 && d >= 1) {
+      for (let i = 0; i < a; i++) for (let j = 0; j < d; j++) {
+        const edge = i === 0 || j === 0 || i === a - 1 || j === d - 1, [x, z] = cell(i, j, a, d);
+        if (edge) slp(ids, [roofC], 2, 2, [x, ry + 0.6, z], i === 0 ? [-1, 0, 0] : i === a - 1 ? [1, 0, 0] : j === 0 ? [0, 0, -1] : [0, 0, 1]);
+        else blk(ids, [roofC], 2, 2, 3, [x, ry + 0.6, z]);
+      }
+      ry += 1.2; a -= 2; d -= 2;
+    }
+    rod(ids, [cx, ry + 0.2, cz], [cx, ry + 2.0, cz], dark); blk(ids, [flagC], 2, 1, 1, [cx + 1.0, ry + 1.7, cz]);
+  };
+  if (style === 'tower') {
+    const courses = H * 2 + 2, r = [1.8, 2.0, 2.4, 2.6, 2.8, 3.0, 3.2][S];
+    run('Build the base wall', ids => { ringPts(0, 0, r + 2.6, 12).forEach(([x, z], i) => { cyl(ids, [s2], 2, 3, [x, 0.6, z]); cyl(ids, [s1], 2, 1, [x, 1.4, z]); if (i % 2 === 0) cyl(ids, [s1], 2, 3, [x, 2.2, z]); }); });
+    run('Build the tower', ids => tower(ids, 0, 0, r, courses, false));
+    run('Add the balcony and spire roof', ids => {
+      const ty = courses * 1.2 + 0.4;
+      for (const [x, z] of ringPts(0, 0, r + 1.2, 10)) cyl(ids, [s1], 2, 1, [x, ty - 0.2, z]);
+      ringPts(0, 0, r + 1.2, 10).forEach(([x, z], i) => { if (i % 2 === 0) cyl(ids, [dark], 1, 3, [x, ty + 0.6, z]); });
+      for (const [x, z] of ringPts(0, 0, r - 0.4, 8)) cyl(ids, [roofC], 2, 3, [x, ty + 0.8, z]);
+      for (const [x, z] of ringPts(0, 0, r * 0.4, 4)) cyl(ids, [roofC], 2, 3, [x, ty + 2.0, z]);
+      cyl(ids, [roofC], 2, 3, [0, ty + 3.2, 0]); rod(ids, [0, ty + 3.8, 0], [0, ty + 6.2, 0], dark); blk(ids, [flagC], 2, 1, 1, [1.0, ty + 5.8, 0]);
+    });
+  } else if (style === 'keep') {
+    const nx = Z([3, 3, 3, 4, 4, 5, 5], S), nz = Z([3, 3, 3, 3, 4, 4, 5], S), X = nx + 1, Zc = nz + 1;
+    run('Build the corner towers', ids => { for (const sx of [-1, 1]) for (const sz of [-1, 1]) tower(ids, sx * X, sz * Zc, 1.7, H + 1); });
+    run('Build the curtain walls', ids => {
+      wall(ids, -X + 2, -Zc, X - 2, -Zc, H - 1, (i, n) => i === Math.round(n / 2)); wall(ids, -X + 2, Zc, X - 2, Zc, H - 1);
+      wall(ids, -X, -Zc + 2, -X, Zc - 2, H - 1); wall(ids, X, -Zc + 2, X, Zc - 2, H - 1);
+    });
+    run('Raise the central keep', ids => keep(ids, 0, 0, Math.max(2, nx - 1), Math.max(2, nz - 1), H + 2));
+  } else {
+    const nx = Z([3, 3, 4, 4, 5, 6, 6], S), nz = Z([3, 3, 3, 4, 4, 5, 6], S), X = nx * 2, Zc = nz * 2;
+    run('Build the corner towers', ids => { for (const sx of [-1, 1]) for (const sz of [-1, 1]) tower(ids, sx * X, sz * Zc, 2.0, H + 2); });
+    run('Build the gatehouse and walls', ids => {
+      wall(ids, -X + 3, -Zc, X - 3, -Zc, H, (i, n) => Math.abs(i - n / 2) < 0.6); wall(ids, -X + 3, Zc, X - 3, Zc, H);
+      wall(ids, -X, -Zc + 3, -X, Zc - 3, H); wall(ids, X, -Zc + 3, X, Zc - 3, H);
+      for (const sx of [-1, 1]) for (let c = H; c < H + 2; c++) blk(ids, [col(c, 0)], 2, 2, 3, [sx * 2.0, (c + 0.5) * 1.2, -Zc]);
+      slp(ids, [s1], 2, 2, [0, 3 * 1.2 + 0.6, -Zc - 0.6], [0, 0, -1]);
+    });
+    run('Add the inner keep', ids => keep(ids, 0, Zc * 0.25, 2, 2, H + 1));
+  }
+  b.species = 'castle_' + style;
+  b.noFinish = true;
+  return b.pieces.length >= 30;
+}
+
+// ---- Insects: segmented bodies, six jointed legs, antennae and wings ----
+const INSECTS = ['ant', 'beetle', 'ladybug', 'bee', 'butterfly', 'dragonfly', 'mantis', 'grasshopper'];
+function brickInsect(b, S) {
+  const k = wkit(b), { K, blk, slp, rod, cyl, run, put, rnd, R, pk, glow, P, Q, greys, take, ball, uniq } = k;
+  const sp = globalThis.__insect && INSECTS.includes(globalThis.__insect) ? globalThis.__insect : INSECTS[(Math.imul(CSEED ^ 0x7a3d, 0x85ebca6b) >>> 7) % INSECTS.length];
+  const sc = [0.75, 0.85, 0.95, 1.05, 1.2, 1.35, 1.5][S], I = [0, 0, 0, 1];
+  const byName = rx => uniq(b.types.filter(t => rx.test(t.color.name) && !t.color.trans && t.count >= 2).map(t => t.color))[0];
+  const dark = byName(/^Black/) || greys.find(c => /Dark/.test(c.name)) || P.joint || P.secondary, white = byName(/White/) || P.secondary;
+  const mainC = sp === 'ladybug' ? byName(/Red/) || P.primary : sp === 'bee' ? byName(/Yellow|Orange/) || P.primary : sp === 'ant' ? byName(/Brown|Dark Red|Reddish/) || dark : P.primary;
+  const second = sp === 'bee' ? dark : P.secondary || mainC, accent = P.accent || second;
+  const F0 = K.frameOf(0, 0);
+  const blob = (ids, c, Rr, cols, opt) => K.blob(ids, c, Rr.map(v => v * sc), F0, cols, opt);
+  const eye = (ids, pos, n, big) => { const t = big ? K.takeX('round', 2, 2, 1, glow) || take('round', 2, 2, 1, [dark]) : take('round', 1, 1, 1, [dark, white]); put(ids, t, pos, Q(n, [0, 1, 0])); };
+  const legs = (ids, hipZs, hipY, hipW, reach, l1, l2, col, thick, splay = 0.3) => {
+    hipZs.forEach((z, idx) => {
+      for (const s of [-1, 1]) {
+        const hip = [s * hipW, hipY, z], foot = [s * (hipW + reach * (1 - 0.12 * Math.abs(idx - 1))), 0.2, z + (idx - (hipZs.length - 1) / 2) * 1.2 * splay * 3], ankle = V.add(foot, [0, 0.7, 0]);
+        const knee = ik(hip, ankle, l1 * sc, l2 * sc, [s * 0.4, 1, 0]);
+        K.bone(ids, hip, knee, [col], !thick); put(ids, ball(col), knee, I); K.bone(ids, knee, ankle, [col], true);
+        put(ids, take('round', 1, 1, 1, [dark]), foot, Q([0, 1, 0], [0, 0, 1]));
+      }
+    });
+  };
+  const antennae = (ids, hc, club, len = 3) => {
+    for (const s of [-1, 1]) {
+      const p0 = V.add(hc, [s * 0.5, 0.6, -1.0]), p2 = V.add(p0, [s * 1.4 * sc, len * sc, -2.4 * sc]);
+      K.chain(ids, p0, V.add(p0, [s * 0.4, len * 0.9 * sc, -1.0 * sc]), p2, [dark], 0);
+      if (club) put(ids, take('round', 1, 1, 3, [accent]), V.add(p2, [0, 0.4, -0.2]), Q([0, 1, 0], [0, 0, 1]));
+    }
+  };
+  const panel = (ids, root, spanDir, chordDir, span, chord, cols, shape, rim = true) => {
+    let nrm = V.norm(V.cross(chordDir, spanDir)); if (nrm[1] < 0) nrm = V.mul(nrm, -1);
+    const n = Math.max(1, Math.round(span / 2));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, wd = chord * (shape ? shape(t) : 1), m = Math.max(1, Math.round(wd / 2));
+      for (let j = 0; j < m; j++) {
+        const off = (j - (m - 1) / 2) * 2, pos = V.add(V.add(root, V.mul(spanDir, t * span)), V.mul(chordDir, off));
+        const edge = rim && (i === n - 1 || j === 0 || j === m - 1);
+        put(ids, take('box', 2, 2, 1, [edge ? cols[1] || cols[0] : cols[0]]), pos, Q(nrm, spanDir));
+      }
+    }
+    return nrm;
+  };
+  const legH = { ant: 3.4, beetle: 2.2, ladybug: 1.8, bee: 2.6, butterfly: 2.6, dragonfly: 2.4, mantis: 3.6, grasshopper: 2.6 }[sp] * sc;
+  const bodyY = legH + 1.0, thZ = 0;
+  let headC;
+  run('Build the legs', ids => {
+    const thick = sp === 'beetle' || sp === 'ladybug';
+    const hz = sp === 'dragonfly' ? [-1.4, -0.4, 0.6] : sp === 'mantis' ? [0.4, 1.4, 2.4] : [-1.2, 0.2, 1.6];
+    const hw = sp === 'ladybug' ? 2.2 : sp === 'beetle' ? 2.2 : 1.3;
+    const reach = { ant: 3.8, beetle: 2.2, ladybug: 1.6, bee: 2.6, butterfly: 2.2, dragonfly: 1.8, mantis: 3.2, grasshopper: 2.4 }[sp];
+    if (sp === 'grasshopper') {
+      legs(ids, [-1.4, -0.2], bodyY - 0.4, 1.2, 2.2, 2.8, 2.8, dark, false);
+      for (const s of [-1, 1]) {
+        const hip = [s * 1.5, bodyY, 1.4], knee = [s * 2.8 * sc, bodyY + 2.2 * sc, 4.2 * sc], ankle = [s * 3.2 * sc, 0.9, 0.2];
+        K.bone(ids, hip, knee, [mainC, dark], false); put(ids, ball(dark), knee, I); K.bone(ids, knee, ankle, [dark], true);
+        put(ids, take('round', 1, 1, 1, [dark]), [s * 3.2 * sc, 0.2, 0.2], Q([0, 1, 0], [0, 0, 1]));
+      }
+    } else if (sp === 'mantis') legs(ids, [hz[1], hz[2]], bodyY - 0.6, 1.2, 3.0, 3.6, 3.8, mainC, false, 0.6);
+    else legs(ids, hz, bodyY - 0.5, hw, reach, legH * 0.95, legH * 1.1, sp === 'ant' || sp === 'butterfly' || sp === 'dragonfly' ? dark : mainC === dark ? second : dark, thick);
+  });
+  run('Build the body', ids => {
+    if (sp === 'ant') {
+      blob(ids, [0, bodyY, 0], [1.6, 1.4, 2.4], { main: mainC, stripe: dark });
+      blob(ids, [0, bodyY + 0.6, 4.4 * sc], [2.2, 2.0, 3.0], { main: mainC, belly: dark });
+      blob(ids, [0, bodyY + 0.4, -4.0 * sc], [1.4, 1.4, 1.6], { main: mainC });
+      headC = [0, bodyY + 0.4, -4.0 * sc];
+    } else if (sp === 'beetle') {
+      blob(ids, [0, bodyY, -1.2 * sc], [2.4, 1.5, 2.0], { main: dark });
+      blob(ids, [0, bodyY + 1.0, 1.8 * sc], [3.4, 2.0, 4.2], { main: mainC, stripe: second });
+      for (const s of [-1, 1]) put(ids, take('slope', 2, 2, 3, [mainC]), [s * 3.0 * sc, bodyY + 0.6, 6.4 * sc], Q([0, 1, 0], [0, 0, 1]));
+      blob(ids, [0, bodyY + 0.2, -4.0 * sc], [1.4, 1.2, 1.4], { main: dark });
+      headC = [0, bodyY + 0.2, -4.0 * sc];
+    } else if (sp === 'ladybug') {
+      const c = [0, bodyY + 0.4, 0.8], Rr = [3.6 * sc, 2.2 * sc, 3.6 * sc];
+      blob(ids, c, [3.6, 2.2, 3.6], { main: mainC });
+      const nx = Math.ceil(Rr[0] / 2), ny = Math.ceil(Rr[1] / 1.2), nz = Math.ceil(Rr[2] / 2), inside = (i, j, kk) => (i * 2 / Rr[0]) ** 2 + (j * 1.2 / Rr[1]) ** 2 + (kk * 2 / Rr[2]) ** 2 <= 1.05;
+      for (const [i, kk] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 2], [0, -2]]) { let jm = -ny; for (let j = -ny; j <= ny; j++) if (inside(i, j, kk)) jm = j; if (inside(i, jm, kk)) put(ids, take('round', 2, 2, 1, [dark]), [c[0] + i * 2, c[1] + jm * 1.2 + 0.8, c[2] + kk * 2], Q([0, 1, 0], [0, 0, 1])); }
+      blk(ids, [dark], 2, 2, 3, [0, bodyY + 0.2, -3.8 * sc]); blk(ids, [dark], 2, 2, 1, [0, bodyY + 1.1, -3.8 * sc]);
+      headC = [0, bodyY + 0.2, -3.8 * sc];
+    } else if (sp === 'bee') {
+      blob(ids, [0, bodyY, 0], [2.0, 1.8, 2.2], { main: dark });
+      for (let i = 0; i < 3; i++) blob(ids, [0, bodyY + 0.2 - i * 0.1, (3.0 + i * 2.0) * sc], [1.9 - i * 0.2, 1.7 - i * 0.2, 1.0], { main: i % 2 ? dark : mainC });
+      put(ids, take('slope', 2, 2, 3, [dark]), [0, bodyY - 0.2, 9.4 * sc], Q([0, 1, 0], [0, 0, -1]));
+      blob(ids, [0, bodyY + 0.3, -3.2 * sc], [1.5, 1.4, 1.3], { main: mainC });
+      headC = [0, bodyY + 0.3, -3.2 * sc];
+    } else if (sp === 'butterfly') {
+      blob(ids, [0, bodyY, 0], [1.2, 1.2, 1.8], { main: dark });
+      K.chain(ids, [0, bodyY, 1.4 * sc], [0, bodyY - 0.2, 4 * sc], [0, bodyY - 0.6, 7 * sc], [dark, second], 0.45);
+      blob(ids, [0, bodyY + 0.3, -2.4 * sc], [1.1, 1.1, 1.1], { main: dark });
+      headC = [0, bodyY + 0.3, -2.4 * sc];
+    } else if (sp === 'dragonfly') {
+      blob(ids, [0, bodyY, 0], [1.7, 1.5, 2.0], { main: mainC, stripe: dark });
+      K.chain(ids, [0, bodyY, 1.8 * sc], [0, bodyY + 0.3, 6 * sc], [0, bodyY - 0.2, 12 * sc], [mainC, dark, accent], 0.4);
+      blob(ids, [0, bodyY + 0.2, -2.8 * sc], [1.6, 1.3, 1.2], { main: dark });
+      headC = [0, bodyY + 0.2, -2.8 * sc];
+    } else if (sp === 'mantis') {
+      blob(ids, [0, bodyY - 0.4, 4.2 * sc], [1.6, 1.4, 3.2], { main: mainC });
+      K.chain(ids, [0, bodyY - 0.2, 1.8 * sc], [0, bodyY + 3.0 * sc, 0.6 * sc], [0, bodyY + 6.0 * sc, -1.6 * sc], [mainC, second], 0.5);
+      headC = [0, bodyY + 7.0 * sc, -2.2 * sc];
+      blk(ids, [mainC], 2, 2, 3, headC); slp(ids, [mainC], 2, 2, [0, headC[1] + 1.0, headC[2] + 0.2], [0, 0, -1]);
+    } else {
+      blob(ids, [0, bodyY, 0], [1.6, 1.4, 2.2], { main: mainC });
+      blob(ids, [0, bodyY + 0.2, 4.0 * sc], [1.4, 1.2, 3.4], { main: mainC, stripe: second });
+      blob(ids, [0, bodyY - 0.2, -3.4 * sc], [1.5, 1.5, 1.6], { main: mainC });
+      headC = [0, bodyY - 0.2, -3.4 * sc];
+    }
+  });
+  run('Add the head, eyes and antennae', ids => {
+    const hc = headC, big = sp === 'dragonfly' || sp === 'mantis';
+    for (const s of [-1, 1]) {
+      if (sp === 'dragonfly') eye(ids, [s * 1.3, hc[1] + 0.5, hc[2] - 0.6], [s, 0, 0], true);
+      else eye(ids, [s * 0.9, hc[1] + 0.6, hc[2] - (sp === 'mantis' ? 0.9 : 1.1) * sc], [0, 0.2, -1], big);
+    }
+    if (sp === 'dragonfly') eye(ids, [0, hc[1] + 0.8, hc[2] - 1.2], [0, 0.3, -1], true);
+    antennae(ids, hc, sp === 'butterfly' || sp === 'ladybug' || sp === 'bee', sp === 'grasshopper' ? 5 : 3);
+    if (sp === 'ant' || sp === 'beetle' || sp === 'mantis') for (const s of [-1, 1]) slp(ids, [dark], 1, 2, [s * 0.7, hc[1] - 0.6, hc[2] - 1.8 * sc], [-s * 0.6, 0, -1]);
+    if (sp === 'beetle' && rnd() < 0.55) { rod(ids, V.add(hc, [0, 0.6, -1.0]), V.add(hc, [0, 2.8 * sc, -2.6 * sc]), dark); put(ids, take('slope', 1, 2, 3, [dark]), V.add(hc, [0, 3.3 * sc, -3.0 * sc]), Q([0, 1, 0], [0, 0, -1])); }
+  });
+  if (['butterfly', 'dragonfly', 'bee'].includes(sp)) run('Add the wings', ids => {
+    const wc = byName(/Trans/) || glow, wcol = K.takeX('box', 2, 2, 1, glow) ? glow : accent;
+    for (const s of [-1, 1]) {
+      if (sp === 'butterfly') {
+        panel(ids, [s * 1.2, bodyY + 1.0, -0.6], V.norm([s, 0.85, -0.45]), [0, 0, 1], 8 * sc, 7 * sc, [mainC, dark], t => 0.5 + 0.7 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.1)));
+        panel(ids, [s * 1.2, bodyY + 1.0, 1.0], V.norm([s, 0.6, 0.7]), [0, 0, 1], 6 * sc, 5 * sc, [accent, dark], t => 0.5 + 0.8 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.1)));
+      } else if (sp === 'dragonfly') {
+        for (const z of [-0.6, 1.8]) panel(ids, [s * 1.4, bodyY + 1.0, z], V.norm([s, 0.12, 0]), [0, 0, 1], 10 * sc, 2.4, [wcol, dark], null, false);
+      } else for (const z of [-0.2, 2.0]) panel(ids, [s * 1.2, bodyY + 1.8, z], V.norm([s, 0.9, 0.1]), [0, 0, 1], 4.4 * sc, 2.4, [wcol], t => 1 - 0.4 * t, false);
+    }
+  });
+  if (sp === 'beetle' && rnd() < 0.3) run('Open the wing cases', ids => { for (const s of [-1, 1]) slp(ids, [mainC], 2, 2, [s * 1.2, bodyY + 4.0, 3.0], [s, 0, 0]); });
+  if (sp === 'grasshopper') run('Fold the wings', ids => { for (const s of [-1, 1]) for (let z = 1; z < 8 * sc; z += 2) blk(ids, [second], 1, 2, 1, [s * 0.6, bodyY + 2.0 + z * 0.02, z * 1.0 + 0.5]); });
+  if (sp === 'mantis') run('Add the raptor arms', ids => {
+    for (const s of [-1, 1]) {
+      const sh = [s * 0.9, bodyY + 4.8 * sc, -1.2 * sc], el = V.add(sh, [s * 1.3, -2.4 * sc, -1.8 * sc]), hd = V.add(el, [s * 0.2, 2.4 * sc, -2.4 * sc]);
+      K.bone(ids, sh, el, [mainC], false); put(ids, ball(second), el, I); K.bone(ids, el, hd, [mainC, dark], true);
+      for (let i = 0; i < 3; i++) put(ids, take('slope', 1, 1, 3, [dark]) || take('round', 1, 1, 1, [dark]), V.add(V.lerp(el, hd, 0.3 + i * 0.25), [s * 0.5, -0.1, 0]), Q([s, 0, 0], [0, 1, 0]));
+    }
+  });
+  b.species = 'i_' + sp;
+  b.noFinish = true;
+  let low = Infinity;
+  for (const p of b.pieces) if (p.world) low = Math.min(low, p.world.y - (p.h || 3) * 0.2);
+  if (isFinite(low)) for (const p of b.pieces) if (p.world) p.world.y -= low;
+  return b.pieces.length >= 30;
+}
+
+// ---- Blasters: six kinds, barrel pointing to -z, standing on the grip ----
+const BLASTERS = ['pistol', 'rifle', 'ray', 'rocket', 'minigun', 'plasma'];
+function brickBlaster(b, S) {
+  const k = wkit(b), { K, blk, slp, rod, cyl, tile, run, put, rnd, R, pk, glow, P, Q, greys, take, uniq } = k;
+  const sp = globalThis.__blaster && BLASTERS.includes(globalThis.__blaster) ? globalThis.__blaster : BLASTERS[(Math.imul(CSEED ^ 0x3b9d, 0x85ebca6b) >>> 6) % BLASTERS.length];
+  const body = P.primary, trim = P.secondary || body, acc = P.accent || trim, dark = greys.find(c => /Black|Dark/.test(c.name)) || P.joint || trim, steel = greys.find(c => /Gray|Grey/.test(c.name)) || trim;
+  const ZQ = Q([0, 0, 1], [0, 1, 0]);
+  const zc = (ids, col, d, h, x, y, z) => put(ids, take('round', d, d, h, [col]), [x, y, z], ZQ);
+  const zrings = (ids, cols, d, x, y, z0, n, step = 0.42) => { for (let i = 0; i < n; i++) zc(ids, cols[i % cols.length], d, 1, x, y, z0 + i * step); };
+  const zrod = (ids, col, x, y, z0, z1) => rod(ids, [x, y, z0], [x, y, z1], col);
+  const grip = (ids, z, courses, col = dark, w = 2) => { for (let c = 0; c < courses; c++) blk(ids, [c % 2 ? trim : col], w, 2, 3, [0, (c + 0.5) * 1.2, z + c * 0.18]); return courses * 1.2; };
+  const lens = (ids, x, y, z, d = 1) => put(ids, K.takeX('round', d, d, 1, glow) || take('round', d, d, 1, [acc]), [x, y, z], ZQ);
+  const sz = Z([0, 1, 2, 3, 4, 5, 6], S);
+  let top;
+  if (sp === 'pistol') {
+    const g = [2, 2, 3, 3, 3, 4, 4][sz], len = [6, 6, 8, 8, 10, 10, 12][sz];
+    run('Build the grip', ids => { top = grip(ids, len / 2 - 1, g); blk(ids, [steel], 2, 1, 1, [0, 0.2, len / 2 - 1 + 1.4]); });
+    run('Build the slide and frame', ids => {
+      for (let z = -len / 2; z < len / 2; z += 2) { blk(ids, [body], 2, 2, 3, [0, top + 0.6, z + 1]); blk(ids, [trim], 2, 2, 1, [0, top + 1.4, z + 1]); }
+      blk(ids, [dark], 2, 2, 3, [0, top - 0.6, len / 2 - 1 - (g > 2 ? 0 : 0)]);
+      for (let z = -len / 2 + 1; z < len / 2 - 3; z += 2) blk(ids, [dark], 2, 2, 1, [0, top - 0.2, z]);
+      slp(ids, [dark], 2, 2, [0, top - 0.6, -len / 2 + 1], [0, 0, -1]);
+    });
+    run('Add the barrel and sights', ids => {
+      zc(ids, dark, 2, 3, 0, top + 0.6, -len / 2 - 0.6); zrings(ids, [steel, dark], 2, 0, top + 0.6, -len / 2 - 1.5, 3); lens(ids, 0, top + 0.6, -len / 2 - 2.9);
+      blk(ids, [dark], 1, 1, 1, [0, top + 1.8, -len / 2 + 0.5]); blk(ids, [dark], 1, 1, 1, [-0.5, top + 1.8, len / 2 - 0.5]); blk(ids, [dark], 1, 1, 1, [0.5, top + 1.8, len / 2 - 0.5]);
+      for (const s of [-1, 1]) put(ids, K.takeX('box', 1, 2, 1, glow) || take('box', 1, 2, 1, [acc]), [s * 1.05, top + 0.8, 0], Q([s, 0, 0], [0, 1, 0]));
+      if (sz >= 3) { blk(ids, [dark], 2, 1, 1, [0, top - 1.0, -len / 2 - 0.5]); blk(ids, [dark], 1, 2, 1, [0, top - 0.6, -len / 2 + 0.5]); }
+    });
+  } else if (sp === 'rifle') {
+    const len = [10, 12, 14, 16, 18, 20, 22][sz], g = [2, 2, 3, 3, 3, 3, 4][sz], gz = len * 0.12;
+    run('Build the grip and magazine', ids => {
+      top = grip(ids, gz, g);
+      for (let c = 0; c < 2; c++) blk(ids, [steel], 2, 1, 3, [0, top - 0.6 - c * 1.2, -2.2 - c * 0.5]);
+    });
+    run('Build the receiver and stock', ids => {
+      for (let z = -len * 0.3; z < len * 0.2; z += 2) { blk(ids, [body], 2, 2, 3, [0, top + 0.6, z + 1]); blk(ids, [trim], 2, 2, 1, [0, top + 1.4, z + 1]); }
+      for (let c = 0; c < 3; c++) blk(ids, [c === 1 ? trim : body], 2, 2, 3, [0, top + 0.6 - c * 0.3, len * 0.2 + 1 + c * 2 - (c === 2 ? 0 : 0)]);
+      slp(ids, [dark], 2, 2, [0, top - 0.6, len * 0.2 + 5], [0, 0, 1]); blk(ids, [dark], 2, 2, 1, [0, top - 0.2, len * 0.2 + 3]); blk(ids, [dark], 2, 1, 3, [0, top - 1.2, len * 0.2 + 5.5]);
+    });
+    run('Add the long barrel and scope', ids => {
+      const z0 = -len * 0.3; zrod(ids, dark, 0, top + 0.6, z0 - 0.2, z0 - len * 0.4); zrings(ids, [steel, dark], 2, 0, top + 0.6, z0 - len * 0.14, 3, 0.8);
+      zc(ids, dark, 2, 3, 0, top + 0.6, z0 - len * 0.4 - 0.2); lens(ids, 0, top + 0.6, z0 - len * 0.4 - 1.0);
+      const sy = top + 2.6;
+      for (let i = 0; i < 2; i++) zc(ids, i ? dark : steel, 2, 3, 0, sy, -1 + i * 1.2); lens(ids, 0, sy, -1.8, 2); lens(ids, 0, sy, 1.9, 2);
+      blk(ids, [dark], 1, 1, 3, [0, top + 1.7, -0.6]); blk(ids, [dark], 1, 1, 3, [0, top + 1.7, 0.8]);
+      for (const s of [-1, 1]) rod(ids, [s * 0.4, top + 0.2, z0 - len * 0.22], [s * 1.8, 0.2, z0 - len * 0.22 - 1.4], dark);
+    });
+  } else if (sp === 'ray') {
+    const len = [8, 8, 10, 12, 12, 14, 16][sz], g = 2 + (sz > 3 ? 1 : 0);
+    run('Build the grip', ids => { top = grip(ids, len * 0.25, g); cyl(ids, [steel], 2, 1, [0, 0.2, len * 0.25 + 0.2]); });
+    run('Build the finned body', ids => {
+      const n = Math.round(len / 1.2), y = top + 1.2;
+      for (let i = 0; i < n; i++) zc(ids, i % 3 === 2 ? trim : body, 2, 3, 0, y, -len / 2 + 0.6 + i * 1.2 + 0.6);
+      cyl(ids, [body], 2, 3, [0, y + 1.0, len * 0.25 + 0.6]);
+      for (let i = 0; i < 3; i++) for (const s of [-1, 1]) slp(ids, [i === 1 ? acc : trim], 1, 2, [s * 1.0, y + 0.6 + i * 0.2, len / 2 - 0.4 - i * 1.2], [s, 0, 0.3]);
+      slp(ids, [trim], 2, 2, [0, y + 1.9, len / 2 - 0.8], [0, 0, 1]);
+    });
+    run('Add the glowing tip and coils', ids => {
+      const y = top + 1.2; lens(ids, 0, y, -len / 2 - 0.3, 2); put(ids, K.takeX('round', 1, 1, 3, glow) || take('round', 1, 1, 3, [acc]), [0, y, -len / 2 - 1.0], ZQ);
+      zrings(ids, [acc, dark], 2, 0, y, -len / 2 + 2.4, 5, 0.4);
+      rod(ids, [0, y + 1.2, -len * 0.18], [0, y + 3.4, -len * 0.18 - 0.6], dark); lens(ids, 0, y + 3.8, -len * 0.18 - 0.8, 1);
+      if (sz > 2) for (const s of [-1, 1]) lens(ids, s * 1.05, y, len * 0.05, 1);
+    });
+  } else if (sp === 'rocket') {
+    const len = [10, 12, 14, 16, 18, 20, 22][sz], g = 2;
+    run('Build the grips and shoulder rest', ids => {
+      top = grip(ids, -len * 0.05, g); blk(ids, [dark], 2, 1, 3, [0, 1.8, -len * 0.3]); blk(ids, [dark], 2, 1, 3, [0, 0.6, -len * 0.3]);
+      slp(ids, [dark], 2, 2, [0, top + 0.2, len * 0.4], [0, 0, 1]);
+    });
+    run('Build the launch tube', ids => {
+      const n = Math.round(len / 1.2), y = top + 1.4;
+      for (let i = 0; i < n; i++) zc(ids, i % 4 === 3 ? acc : i % 2 ? body : trim, 2, 3, 0, y, -len / 2 + 0.6 + i * 1.2 + 0.6);
+      zrings(ids, [dark, steel], 2, 0, y, len / 2 + 0.6, 3); cyl(ids, [steel], 2, 1, [0, y, len / 2 + 1.9]);
+      for (let i = 0; i < 3; i++) for (const s of [-1, 1]) blk(ids, [dark], 1, 1, 1, [s * 1.1, y + (i - 1) * 0.7, len / 2 - 0.4]);
+      zc(ids, acc, 2, 3, 0, y, -len / 2 - 0.6); zc(ids, body, 1, 3, 0, y, -len / 2 - 1.7); const sp2 = K.deco(['spike'], [dark]); put(ids, sp2 || take('slope', 2, 2, 3, [dark]), [0, y, -len / 2 - 2.4], Q([0, 0, -1], [0, 1, 0]));
+      blk(ids, [dark], 2, 1, 3, [-1.6, y + 0.6, -len * 0.1]); lens(ids, -1.6, y + 0.6, -len * 0.1 - 0.55, 1);
+      blk(ids, [dark], 1, 1, 3, [0, y + 1.9, -len * 0.2]); blk(ids, [steel], 1, 1, 1, [0, y + 2.7, -len * 0.2]);
+    });
+  } else if (sp === 'minigun') {
+    const len = [8, 10, 12, 12, 14, 16, 18][sz], g = 2, n = sz > 3 ? 8 : 6;
+    run('Build the grip and ammo box', ids => {
+      top = grip(ids, len * 0.2, g);
+      for (let c = 0; c < 2; c++) blk(ids, [steel], 2, 2, 3, [-2.2, top - 0.6 - c * 1.2, len * 0.1]);
+      K.chain(ids, [-1.4, top - 0.6, len * 0.1], [-1.8, top + 0.2, -len * 0.05], [-0.4, top + 0.6, -len * 0.2], [acc, dark], 0);
+    });
+    run('Build the motor housing', ids => { for (let z = 0; z < len * 0.4; z += 2) { blk(ids, [body], 2, 2, 3, [0, top + 0.6, len * 0.4 - z - 1]); blk(ids, [trim], 2, 2, 1, [0, top + 1.4, len * 0.4 - z - 1]); } blk(ids, [dark], 2, 2, 3, [0, top + 2.2, len * 0.3]); blk(ids, [dark], 2, 1, 1, [0, top + 3.0, len * 0.3]); });
+    run('Add the spinning barrels', ids => {
+      const y = top + 0.6 + 0.0, z1 = len * 0.4 - len * 0.4 - len * 0.02, z2 = -len * 0.55;
+      for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n; zrod(ids, dark, Math.cos(a) * 0.95, y + Math.sin(a) * 0.95, z1 - 0.2, z2); }
+      zrod(ids, steel, 0, y, z1 - 0.2, z2 + 0.4);
+      for (const z of [z1 - 0.8, (z1 + z2) / 2, z2 + 0.6]) zc(ids, steel, 2, 1, 0, y, z);
+      zrings(ids, [acc, dark], 2, 0, y, z2 + 1.4, 2);
+    });
+  } else {
+    const len = [10, 12, 14, 14, 16, 18, 20][sz];
+    run('Build the grips and tank', ids => {
+      top = grip(ids, len * 0.22, 2, dark); blk(ids, [dark], 2, 1, 3, [0, top - 0.6, -len * 0.18]);
+      for (let c = 0; c < 2; c++) cyl(ids, [c ? acc : steel], 2, 3, [-2.4, top + 0.2 + c * 1.2, len * 0.35]);
+      K.chain(ids, [-2.0, top + 1.4, len * 0.3], [-1.6, top + 0.8, len * 0.1], [-0.8, top + 2.0, -len * 0.1], [dark], 0);
+    });
+    run('Build the cannon barrel', ids => {
+      const y = top + 2.0, n = Math.round(len / 1.2);
+      for (let i = 0; i < n; i++) {
+        const z = -len / 2 + 0.6 + i * 1.2 + 0.6;
+        for (const [dx, dy] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) zc(ids, i % 3 === 1 ? trim : body, 2, 3, dx, y + dy, z);
+        zc(ids, glow ? glow : acc, 2, 3, 0, y, z);
+      }
+      for (const [dx, dy] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) zrod(ids, dark, dx * 1.25, y + dy * 1.25, -len / 2 - 0.3, -len / 2 - 2.5);
+      zrings(ids, [acc, dark], 2, 0, y, -len / 2 - 0.4, 4); lens(ids, 0, y, -len / 2 - 2.2, 2);
+      blk(ids, [dark], 2, 2, 3, [0, y - 2.9, len * 0.05]); blk(ids, [dark], 2, 2, 3, [0, y - 1.7, len * 0.05]);
+      for (const s of [-1, 1]) slp(ids, [trim], 1, 2, [s * 3.1, y, len * 0.15], [s, 0, 0]);
+    });
+  }
+  if (sz >= 2) run('Add the rails, lights and detail plates', ids => {
+    let z0 = 1e9, z1 = -1e9, y1 = -1e9, x1 = 0;
+    for (const p of b.pieces) if (p.world) { z0 = Math.min(z0, p.world.z); z1 = Math.max(z1, p.world.z); y1 = Math.max(y1, p.world.y + (p.h || 3) * 0.2); x1 = Math.max(x1, Math.abs(p.world.x)); }
+    const n = Math.min(4 + sz * 2, Math.floor((z1 - z0) / 1.6));
+    for (let i = 0; i < n; i++) {
+      const z = z0 + 1 + i * ((z1 - z0 - 2) / Math.max(1, n - 1));
+      blk(ids, [i % 2 ? acc : dark], 1, 1, 1, [0, y1 + 0.2, z]);
+      if (i % 2 === 0) for (const s of [-1, 1]) put(ids, K.takeX('round', 1, 1, 1, glow) || take('round', 1, 1, 1, [acc]), [s * (x1 + 0.2), y1 - 0.8, z], Q([s, 0, 0], [0, 1, 0]));
+    }
+    if (sz >= 4) for (let i = 0; i < 3; i++) blk(ids, [steel], 2, 1, 1, [0, y1 + 0.6, z0 + 2 + i * 2.4]);
+  });
+  b.species = 'b_' + sp;
+  b.noFinish = true;
+  return b.pieces.length >= 20;
+}
+
 // ---- Posed creatures: monsters, dinosaurs and animals built on a real skeleton ----
 // Bodies are ellipsoids of 2x2 bricks on a tilted grid; legs use IK; necks and tails follow curves.
 function creatureKit(b) {
@@ -1876,7 +2437,11 @@ const CREATURE_SETS = {
   animal: ['dog', 'cat', 'horse', 'giraffe', 'bird', 'bunny', 'turtle', 'elephant', 'bear'],
 };
 const SPECIES = {
-  mframe: 'Frame mech', mronin: 'Ronin mech', mtrooper: 'Trooper mech', mgundam: 'Gundam-style mech', msquad: 'Squad mech', ahuman: 'Astro bot', adog: 'Astro dog', aspider: 'Blade spider',
+  mframe: 'Frame mech', mronin: 'Ronin mech', mtrooper: 'Trooper mech', mgundam: 'Gundam-style mech', msquad: 'Squad mech',
+  boat_sail: 'Sailboat', boat_galleon: 'Pirate galleon', boat_tug: 'Tugboat', boat_speed: 'Speedboat', boat_viking: 'Viking longship',
+  castle_keep: 'Castle with keep', castle_tower: 'Round tower', castle_fortress: 'Fortress',
+  i_ant: 'Ant', i_beetle: 'Beetle', i_ladybug: 'Ladybug', i_bee: 'Bee', i_butterfly: 'Butterfly', i_dragonfly: 'Dragonfly', i_mantis: 'Praying mantis', i_grasshopper: 'Grasshopper',
+  b_pistol: 'Pistol', b_rifle: 'Rifle', b_ray: 'Ray gun', b_rocket: 'Rocket launcher', b_minigun: 'Minigun', b_plasma: 'Plasma cannon', ahuman: 'Astro bot', adog: 'Astro dog', aspider: 'Blade spider',
   rex: 'T. rex', raptor: 'Raptor', sauropod: 'Long-neck', trike: 'Triceratops', stego: 'Stegosaurus', ankylo: 'Ankylosaurus', spino: 'Spinosaurus',
   brute: 'Brute', spider: 'Giant spider', scorpion: 'Scorpion', blob: 'Tentacle blob', serpent: 'Sea serpent', hydra: 'Three-headed hydra', cyclops: 'Cyclops', bug: 'Mega bug', dragon: 'Dragon',
   dog: 'Dog', cat: 'Cat', horse: 'Horse', giraffe: 'Giraffe', bird: 'Bird', bunny: 'Bunny', turtle: 'Turtle', elephant: 'Elephant', bear: 'Bear',
@@ -2219,7 +2784,7 @@ function brickShip(b, S) {
 
 const PLAN_FN = {
   bcar: b => brickCar(b, b.S), bship: b => brickShip(b, b.S),
-  bhouse: b => brickHouse(b, b.S),
+  bhouse: b => brickHouse(b, b.S), bboat: b => brickBoat(b, b.S), bcastle: b => brickCastle(b, b.S), binsect: b => brickInsect(b, b.S), bblaster: b => brickBlaster(b, b.S),
   pmonster: b => posedCreature(b, b.S, 'monster'), pdino: b => posedCreature(b, b.S, 'dinosaur'), panimal: b => posedCreature(b, b.S, 'animal'),
   posed: b => posedMech(b, b.S),
   mech: b => mech(b, b.S), biped: b => biped(b, b.S, false), mbiped: b => biped(b, b.S, true), tank: b => tank(b, b.S),
@@ -2260,6 +2825,7 @@ export function analyze(parts) {
     house: { score: lvl(vol, 120, 300, 700), why: slopes >= 8 ? `${slopes} slopes for the roof` : 'Lots of bricks for walls' },
     dinosaur: { score: Math.min(3, lvl(pieces, 20, 45, 90) + (animalBits ? 1 : 0)), why: animalBits ? `${animalBits} claws, teeth or spikes` : `${pieces} usable bricks and plates` },
     castle: { score: lvl(vol, 150, 350, 800), why: 'Lots of bricks for tall walls' },
+    insect: { score: Math.max(0, Math.min(3, lvl(pieces, 15, 35, 80) + (animalBits ? 1 : 0))), why: 'Segmented body, jointed legs and wings' },
     boat: { score: Math.min(lvl(plates, 6, 15, 30), lvl(pieces, 15, 35, 70)), why: `${plates} plates for the hull and deck` },
     plane: { score: Math.min(lvl(longPlates, 2, 6, 12), lvl(pieces, 15, 30, 60)), why: longPlates >= 2 ? `${longPlates} long plates for wings` : 'Needs long plates for wings' },
     mech: (() => { try { const b = new Builder(inv, makeRng(3)); b.S = 2; return { score: posedMech(b, 2) ? Math.min(3, Math.max(1, general)) : 0, why: 'Ball-joint frame with armour and a shield' }; } catch { return { score: 0, why: 'Needs more brick sizes' }; } })(),
