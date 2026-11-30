@@ -588,3 +588,6 @@ sc('sandgo').addEventListener('click', () => {
   sc('sanddlg').close();
   buildSandbox(roles, 'mech');
 });
+
+// Build stamp so you can tell which version is live.
+document.getElementById('ver').textContent = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';

@@ -482,7 +482,7 @@ function mech(b, S) {
   run('Add the angled shoulder armour', ids => { ids.push(b.put(T.plate, -1, y, 0, 2, 2, { facing: 3 })); ids.push(b.put(T.plate, 6, y, 0, 2, 2, { facing: 1 })); });
   // Arms: upper arm hangs straight, then the elbow links forward and the forearm hangs one stud in front.
   let ay = yokeY - 3;
-  run('Hang the upper arms', ids => { const n = Math.max(1, seg); for (let i = 0; i < n; i++) { both(T.rod, -1, ay, 0, 1, 1, ids); ay -= 3; } });
+  run('Hang the upper arms', ids => { const n = Math.max(1, seg); for (let i = 0; i < n; i++) { both(T.rod, -1, ay, 0, 1, 1, ids); ay -= 3; } ay += 3; });
   run('Snap on the elbow links', ids => { both(T.link, -1, ay - 1, -1, 1, 2, ids); ay -= 1; });
   run('Add the forearm shield and the sword hand', ids => {
     ids.push(b.put(T.shield, -2, ay - 3, -1, 2, 2));
