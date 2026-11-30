@@ -46,15 +46,52 @@ function technicBeam(len) {
   return g;
 }
 
+// Beam starting at the origin hole and running `len` holes along +x (rotate afterwards).
+function beamFrom(len) { const g = technicBeam(len); g.translate((len - 1) / 2, 0, 0); return g; }
+function mergeClean(gs) { return mergeGeometries(gs.map(g => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; })); }
+function technicL(ax, ay, dx, dy) {
+  const a = beamFrom(ax); if (dx < 0) a.rotateZ(Math.PI);
+  const b = beamFrom(ay); b.rotateZ(dy > 0 ? Math.PI / 2 : -Math.PI / 2);
+  return mergeClean([a, b]);
+}
+// Straight arm runs left from the end hole; the bent arm angles up at 53.5 degrees.
+function technicBent(sLen, tLen) {
+  const a = beamFrom(sLen); a.rotateZ(Math.PI);
+  const b = beamFrom(tLen); b.rotateZ((53.5 * Math.PI) / 180);
+  return mergeClean([a, b]);
+}
+// Gear: teeth around the pitch circle (radius = teeth / 16 studs), with an axle hole.
+function technicGear(teeth) {
+  const r = teeth / 16, ro = r + 0.07, ri = Math.max(0.2, r - 0.09), s = new THREE.Shape();
+  for (let i = 0; i < teeth; i++) {
+    const a0 = (i / teeth) * Math.PI * 2, step = (Math.PI * 2) / teeth;
+    const pts = [[ri, a0], [ro, a0 + step * 0.25], [ro, a0 + step * 0.5], [ri, a0 + step * 0.75]];
+    pts.forEach(([rr, a], j) => (i === 0 && j === 0 ? s.moveTo : s.lineTo).call(s, rr * Math.cos(a), rr * Math.sin(a)));
+  }
+  const hole = new THREE.Path();
+  const q = 0.08, w = 0.22;
+  [[-q, -w], [q, -w], [q, -q], [w, -q], [w, q], [q, q], [q, w], [-q, w], [-q, q], [-w, q], [-w, -q], [-q, -q]].forEach(([x, y], i) => (i ? hole.lineTo(x, y) : hole.moveTo(x, y)));
+  s.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.42, bevelEnabled: false, curveSegments: 4 });
+  g.translate(0, 0, -0.21);
+  return g;
+}
+
 const cache = new Map();
 // Returns { body, full } geometries centred on the piece's footprint.
 function pieceGeometry(p) {
-  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L, p.rotY, p.R].join('|');
+  const key = [p.shape, p.deco, p.w, p.d, p.h, p.studs, p.facing, p.eye, p.orient, p.L, p.rotY, p.R, p.ax, p.ay, p.dx, p.dy, p.s, p.t, p.teeth].join('|');
   if (cache.has(key)) return cache.get(key);
   const H = p.h * PH - GAP;
   let body, extra = [];
   const w = p.w - GAP * 2, d = p.d - GAP * 2;
-  if (p.shape === 'tbeam') {
+  if (p.shape === 'tL') {
+    body = technicL(p.ax, p.ay, p.dx, p.dy);
+  } else if (p.shape === 'tbent') {
+    body = technicBent(p.s, p.t);
+  } else if (p.shape === 'tgear') {
+    body = technicGear(p.teeth);
+  } else if (p.shape === 'tbeam') {
     body = technicBeam(p.L);
     if (p.orient === 'v') body.rotateZ(Math.PI / 2);
     if (p.rotY) body.rotateY(p.rotY);
@@ -228,6 +265,11 @@ export class Viewer {
       } else if (p.tech) {
         // Technic pieces use studs on every axis; pins sit on the boundary between two layers.
         group.position.set(p.x + p.w / 2, p.y + p.h / 2, p.shape === 'tpin' ? p.z : p.shape === 'taxle' ? p.z + p.L / 2 : p.z + 0.5);
+        if (p.phase) group.rotation.z = p.phase;
+        if (p.spin) {
+          const pv = p.pivot ? new THREE.Vector3(p.pivot[0], p.pivot[1], group.position.z) : group.position.clone();
+          group.userData.spin = { rate: p.spin, pivot: pv, offset: group.position.clone().sub(pv), base: group.rotation.z };
+        }
       } else {
         let x = p.x + p.w / 2, z = p.z + p.d / 2;
         if (p.side) x += p.side * 0.1;
@@ -241,9 +283,14 @@ export class Viewer {
         box.expandByPoint(new THREE.Vector3(p.world.x - p.ext.x, p.world.y - p.ext.y, p.world.z - p.ext.z));
         box.expandByPoint(new THREE.Vector3(p.world.x + p.ext.x, p.world.y + p.ext.y, p.world.z + p.ext.z));
       } else if (p.tech) {
-        const hx = p.shape === 'twheel' ? 1.25 : p.w / 2, hy = p.shape === 'twheel' ? 1.25 : p.h / 2;
-        box.expandByPoint(new THREE.Vector3(group.position.x - hx, group.position.y - hy, p.z));
-        box.expandByPoint(new THREE.Vector3(group.position.x + hx, group.position.y + hy, p.z + 1));
+        const gp = group.position;
+        let x0 = gp.x - p.w / 2, x1 = gp.x + p.w / 2, y0 = gp.y - p.h / 2, y1 = gp.y + p.h / 2;
+        if (p.shape === 'twheel') { x0 = gp.x - 1.25; x1 = gp.x + 1.25; y0 = gp.y - 1.25; y1 = gp.y + 1.25; }
+        if (p.shape === 'tgear') { const r = p.teeth / 16 + 0.1; x0 = gp.x - r; x1 = gp.x + r; y0 = gp.y - r; y1 = gp.y + r; }
+        if (p.shape === 'tL') { x0 = gp.x - 0.5 - (p.dx < 0 ? p.ax - 1 : 0); x1 = gp.x + 0.5 + (p.dx > 0 ? p.ax - 1 : 0); y0 = gp.y - 0.5 - (p.dy < 0 ? p.ay - 1 : 0); y1 = gp.y + 0.5 + (p.dy > 0 ? p.ay - 1 : 0); }
+        if (p.shape === 'tbent') { const a = (53.5 * Math.PI) / 180; x0 = gp.x - p.s + 0.5; x1 = gp.x + (p.t - 1) * Math.cos(a) + 0.5; y0 = gp.y - 0.5; y1 = gp.y + (p.t - 1) * Math.sin(a) + 0.5; }
+        box.expandByPoint(new THREE.Vector3(x0, y0, p.z));
+        box.expandByPoint(new THREE.Vector3(x1, y1, p.z + 1));
       } else {
         box.expandByPoint(new THREE.Vector3(p.x, p.y * PH, p.z));
         box.expandByPoint(new THREE.Vector3(p.x + p.w, (p.y + p.h) * PH, p.z + p.d));
@@ -348,7 +395,19 @@ export class Viewer {
     }
   }
   showAll() { this.showStep(Infinity, false); this.arrows.clear(); for (const o of this.objs) o.lines.material = o.edgeMat; }
+  setSpinning(on) { this.spinning = on; this.spinStart = performance.now(); }
   tick(t) {
+    if (this.spinning) {
+      const a = ((t - this.spinStart) / 1000) * 1.6;
+      for (const o of this.objs) {
+        const sp = o.group.userData.spin;
+        if (!sp || !o.group.visible) continue;
+        const ang = a * sp.rate;
+        o.group.rotation.z = sp.base + ang;
+        const off = sp.offset.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), ang);
+        o.group.position.x = sp.pivot.x + off.x; o.group.position.y = sp.pivot.y + off.y;
+      }
+    }
     if (!this.reduceMotion) for (const a of this.arrows.children) a.position.copy(a.userData.target).addScaledVector(a.userData.dir, 0.25 + 0.18 * (1 + Math.sin(t / 220)));
     this.anims = this.anims.filter(a => {
       const k = Math.min(1, Math.max(0, (t - a.start - Math.max(0, a.delay)) / 320));

@@ -99,10 +99,20 @@ export function technicStock(parts) {
   const pins = parts.filter(p => PIN_RE.test(p.name) && !PIN_SKIP.test(p.name))
     .map(p => ({ num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color, key: `${p.num}|${p.color.id}`, count: p.qty }));
   const wheels = inv.decos.filter(d => d.deco === 'wheel');
+  const mk = p => ({ num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color, key: `${p.num}|${p.color.id}`, count: p.qty });
+  // L-shaped beams: "Technic Beam 2 x 4 L-Shape Thick" -> arms of 2 and 4 holes sharing the corner hole.
+  const lbeams = parts.filter(p => /^Technic Beam \d+ x \d+ L-Shape Thick/i.test(p.name))
+    .map(p => { const m = p.name.match(/Beam (\d+) x (\d+)/i); return { ...mk(p), A: +m[1], B: +m[2] }; });
+  // Bent beams: "Technic Beam 1 x 9 Bent (6 - 4) Thick" -> straight arm 6, bent arm 4 at 53.5 degrees.
+  const bents = parts.filter(p => /^Technic Beam 1 x \d+ Bent \(\d+ - \d+\)/i.test(p.name))
+    .map(p => { const m = p.name.match(/Bent \((\d+) - (\d+)\)/i); return { ...mk(p), s: +m[1], t: +m[2] }; });
+  // Gears that mesh on a whole number of studs apart (pitch radius = teeth / 16 studs).
+  const gears = parts.filter(p => /^Technic Gear \d+ Tooth/i.test(p.name) && !/Tooth Bevel|Worm|Rack|Differential/i.test(p.name))
+    .map(p => ({ ...mk(p), teeth: +p.name.match(/Gear (\d+) Tooth/i)[1] }));
   const axles = parts.filter(p => /^Technic Axle \d+( Notched)?$/i.test(p.name))
     .map(p => ({ num: p.num, ld: p.ld, name: p.name, img: p.img, color: p.color, key: `${p.num}|${p.color.id}`, count: p.qty, len: +p.name.match(/Axle (\d+)/i)[1] }));
   return {
-    inv, beams, pins, wheels, axles,
+    inv, beams, pins, wheels, axles, lbeams, bents, gears,
     beamCount: beams.reduce((n, t) => n + t.count, 0),
     pinCount: pins.reduce((n, t) => n + t.count, 0),
     wheelCount: Math.max(wheels.filter(d => /tyre|tire/i.test(d.name)).reduce((n, d) => n + d.count, 0), 0) || wheels.reduce((n, d) => n + d.count, 0),
@@ -146,6 +156,8 @@ function buildTechnic(st, kind, S, seed) {
   const layers = [3, 3, 4, 5, 6][S];
   const mask = scaleMask(T.rows, k);
   const beams = st.beams.map(t => ({ ...t }));
+  // Use L-beams sparingly: biggest first, and only on bigger models.
+  const lbs = S >= 1 ? st.lbeams.map(t => ({ ...t })).sort((a, b) => b.A + b.B - a.A - a.B) : [];
   const pins = st.pins.map(t => ({ ...t })).sort((a, b) => b.count - a.count);
   const pieces = [], steps = [];
   const occ = new Map(); // "x,y,z" -> piece index
@@ -216,6 +228,56 @@ function buildTechnic(st, kind, S, seed) {
     const orient = ring % 2 === 0 ? 'h' : 'v';
     const pref = colorRank[(z === 0 || z === layers - 1) ? 0 : 1] ?? colorRank[0];
     const layerBeams = []; // [beamIdx, pinPieces]
+    const front = T.view === 'front';
+    // L-shaped beams wrap the outside corners of this layer first, for rounder, stronger corners.
+    const cornerTypes = st.lbeams.length ? lbs : [];
+    if (cornerTypes.length) {
+      const C = (x, y) => cell(x, H - 1 - y, z); // y-up
+      const corners = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (!C(x, y)) continue;
+        for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1]]) {
+          if (!C(x - dx, y) && !C(x, y - dy)) corners.push([x, y, dx, dy]); // nothing outside in either direction
+        }
+      }
+      const tryL = (t, x, y, dx, dy, ax, ay) => {
+        const cells = [];
+        for (let i = 0; i < ax; i++) cells.push([x + dx * i, y]);
+        for (let j = 1; j < ay; j++) cells.push([x, y + dy * j]);
+        if (!cells.every(([cx, cy]) => C(cx, cy) && !occ.has(key(cx, cy, z)))) return null;
+        const touch = nz === null ? cells.slice(0, 1) : cells.filter(([cx, cy]) => occ.has(key(cx, cy, nz)));
+        return touch.length ? { cells, touch } : null;
+      };
+      const placeL = (t, x, y, dx, dy, ax, ay, found) => {
+        t.count--;
+        const p = { tech: true, shape: 'tL', num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, x, y, z, w: 1, h: 1, d: 1, dx, dy, ax, ay, studs: false };
+        pieces.push(p);
+        const idx = pieces.length - 1;
+        for (const [cx, cy] of found.cells) occ.set(key(cx, cy, z), idx);
+        layerBeams.push([idx, nz !== null ? pinsFor(found.touch) : []]);
+      };
+      for (const [x, y, dx, dy] of corners) {
+        if (front && x > W / 2 - 0.5) continue; // right half is mirrored from the left
+        for (const t of cornerTypes) {
+          const need = front ? 2 : 1;
+          if (t.count < need) continue;
+          let done = false;
+          for (const [ax, ay] of [[t.A, t.B], [t.B, t.A]]) {
+            const f = tryL(t, x, y, dx, dy, ax, ay);
+            if (!f) continue;
+            if (front) {
+              const mx = W - 1 - x;
+              if (mx === x) continue;
+              const g = tryL(t, mx, y, -dx, dy, ax, ay);
+              if (!g || f.cells.some(([a, b]) => g.cells.some(([c, d]) => a === c && b === d))) continue;
+              placeL(t, x, y, dx, dy, ax, ay, f); placeL(t, mx, y, -dx, dy, ax, ay, g);
+            } else placeL(t, x, y, dx, dy, ax, ay, f);
+            done = true; break;
+          }
+          if (done) break;
+        }
+      }
+    }
     // Runs of filled cells along rows (across) or columns (up).
     const runs = [];
     if (orient === 'h') {
@@ -312,6 +374,85 @@ function buildTechnic(st, kind, S, seed) {
       idxs.push(pieces.length - 1);
     }
     if (idxs.length) steps.push({ label: 'Fit the wheels', pieces: idxs });
+
+    // Gear train: a crank handle above the back wheels turns them through two meshing gears.
+    const rear = spots.slice().sort((a, b) => b[0] - a[0])[0];
+    const gs = st.gears.map(g => ({ ...g }));
+    let pair = null;
+    for (let d = 1; d <= 4 && !pair; d++) {
+      for (const a of gs) for (const b of gs) {
+        if (pair || (a.teeth + b.teeth) !== 16 * d) continue;
+        if (a === b ? a.count < 2 : (a.count < 1 || b.count < 1)) continue;
+        if (!rear || !['#', 'c'].includes(mask.at(rear[0], H - 1 - (rear[1] + d)))) continue;
+        pair = { a, b, d };
+      }
+    }
+    const handle = st.beams.find(b => b.L >= 2 && b.L <= 3 && b.count > 0) ? beams.find(b => b.L >= 2 && b.L <= 3 && b.count > 0) : null;
+    if (rear && pair && handle) {
+      const [rx, ry] = rear, cy = ry + pair.d;
+      const ratio = -(pair.b.teeth / pair.a.teeth); // wheel turns this many times per crank turn (opposite way)
+      // Spin the back wheels and their axle with the wheel gear.
+      for (const p of pieces) if ((p.shape === 'twheel' || p.shape === 'taxle') && p.x === rx && p.y === ry) p.spin = ratio;
+      const gIdx = [];
+      const addGear = (g, x, y, spin) => {
+        g.count--;
+        pieces.push({ tech: true, shape: 'tgear', num: g.num, ld: g.ld, name: g.name, img: g.img, color: g.color, key: g.key, x, y, z: -1, w: 1, h: 1, d: 1, teeth: g.teeth, spin, phase: g.teeth % 2 ? 0 : Math.PI / g.teeth, studs: false });
+        gIdx.push(pieces.length - 1);
+      };
+      // Gears sit just outside the front layer, so the front back-wheel moves out one stud.
+      for (const p of pieces) if (p.shape === 'twheel' && p.x === rx && p.y === ry && p.z === -1) p.z = -2;
+      for (const p of pieces) if (p.shape === 'taxle' && p.x === rx && p.y === ry) { p.z = -2; p.L += 1; }
+      addGear(pair.a, rx, ry, ratio);
+      addGear(pair.b, rx, cy, 1);
+      steps.push({ label: 'Add the gears', pieces: gIdx });
+      const crankAxle = axles.filter(a => a.len >= layers + 2 && a.count > 0).sort((a, b) => a.len - b.len)[0];
+      const cIdx = [];
+      if (crankAxle) {
+        crankAxle.count--;
+        pieces.push({ tech: true, shape: 'taxle', num: crankAxle.num, ld: crankAxle.ld, name: crankAxle.name, img: crankAxle.img, color: crankAxle.color, key: crankAxle.key, x: rx, y: cy, z: -2, w: 1, h: 1, d: 0, L: layers + 2, spin: 1, studs: false });
+        cIdx.push(pieces.length - 1);
+      }
+      handle.count--;
+      pieces.push({ tech: true, shape: 'tbeam', orient: 'h', num: handle.num, ld: handle.ld, name: handle.name, img: handle.img, color: handle.color, key: handle.key, x: rx, y: cy, z: -2, w: handle.L, h: 1, d: 1, L: handle.L, spin: 1, pivot: [rx + 0.5, cy + 0.5], studs: false });
+      cIdx.push(pieces.length - 1);
+      const grip = pins.find(p => p.count > 0);
+      if (grip) {
+        grip.count--;
+        pieces.push({ tech: true, shape: 'tpin', num: grip.num, ld: grip.ld, name: grip.name, img: grip.img, color: grip.color, key: grip.key, x: rx + handle.L - 1, y: cy, z: -2, w: 1, h: 1, d: 0, spin: 1, pivot: [rx + 0.5, cy + 0.5], studs: false });
+        cIdx.push(pieces.length - 1);
+      }
+      steps.push({ label: 'Fit the crank handle', pieces: cIdx });
+    }
+  }
+
+  // Bent beams angle up off the back end (tails, fins) on the layers just outside the core.
+  if (['dinosaur', 'animal', 'spaceship'].includes(kind) && st.bents.length && layers >= 3) {
+    const bents = st.bents.map(t => ({ ...t })).sort((a, b) => b.count - a.count);
+    let ex = -1, ey = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask.at(x, y) !== '.' && mask.at(x, y) !== 'O' && (x > ex || (x === ex && H - 1 - y > ey))) { ex = x; ey = H - 1 - y; }
+    const t = bents.find(b => b.count >= 2);
+    const zs = [coreLo - 1, coreHi + 1].filter(z => z >= 0 && z < layers);
+    if (t && zs.length === 2) {
+      const idxs = [], pinIdx = [];
+      for (const z of zs) {
+        const nz = z < mid ? z + 1 : z - 1;
+        const cells = []; for (let i = 0; i < t.s; i++) cells.push([ex - i, ey]);
+        if (!cells.every(([cx, cy]) => cx >= 0 && !occ.has(key(cx, cy, z)))) continue;
+        const touch = cells.filter(([cx, cy]) => occ.has(key(cx, cy, nz)));
+        if (touch.length < 2) continue;
+        const pp = pinsFor(touch);
+        if (pp.length < 2) continue;
+        t.count--;
+        pieces.push({ tech: true, shape: 'tbent', num: t.num, ld: t.ld, name: t.name, img: t.img, color: t.color, key: t.key, x: ex, y: ey, z, w: 1, h: 1, d: 1, s: t.s, t: t.t, studs: false });
+        idxs.push(pieces.length - 1);
+        for (const [cx, cy] of cells) occ.set(key(cx, cy, z), pieces.length - 1);
+        for (const p of pp) { p.z = Math.max(z, nz); pieces.push(p); pinIdx.push(pieces.length - 1); }
+      }
+      if (idxs.length) {
+        steps.push({ label: 'Push in pins for the bent beams', pieces: pinIdx });
+        steps.push({ label: kind === 'spaceship' ? 'Add the angled fins' : 'Add the angled tail', pieces: idxs });
+      }
+    }
   }
 
   const beamPieces = pieces.filter(p => p.shape === 'tbeam').length;

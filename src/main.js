@@ -257,6 +257,10 @@ function show() {
   v.load(b);
   els.scrub.max = b.steps.length - 1;
   renderParts();
+  const crank = $('crank');
+  crank.hidden = !b.pieces.some(p => p.shape === 'tgear');
+  crank.setAttribute('aria-pressed', 'false'); crank.textContent = 'Turn the crank';
+  viewer.setSpinning(false);
   showOverview();
   loadReal();
   setTimeout(updateSizeLabels, 30);
@@ -320,6 +324,12 @@ function showOverview() {
   viewer.showAll();
 }
 $('start').addEventListener('click', () => goStep(0));
+$('crank').addEventListener('click', () => {
+  const on = !viewer.spinning;
+  viewer.setSpinning(on);
+  $('crank').setAttribute('aria-pressed', String(on));
+  $('crank').textContent = on ? 'Stop' : 'Turn the crank';
+});
 
 function goStep(n, animate = true) {
   const steps = state.build.steps;
