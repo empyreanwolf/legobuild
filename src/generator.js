@@ -21,8 +21,8 @@ export const KINDS = {
   mech: { label: 'Jointed mech', plans: ['posed'] },
   monster: { label: 'Monster', plans: ['pmonster'], fallback: ['spider', 'blob', 'mbiped'] },
   animal: { label: 'Animal', plans: ['panimal'], fallback: ['beast', 'longneck'] },
-  car: { label: 'Car', plans: ['car'] },
-  spaceship: { label: 'Spaceship', plans: ['ship'] },
+  car: { label: 'Car', plans: ['bcar'], fallback: ['car'] },
+  spaceship: { label: 'Spaceship', plans: ['bship'], fallback: ['ship'] },
   house: { label: 'House', plans: ['bhouse'], fallback: ['house'] },
   blaster: { label: 'Blaster', plans: ['blaster'] },
   dinosaur: { label: 'Dinosaur', plans: ['pdino'], fallback: ['dino'] },
@@ -46,7 +46,7 @@ const NAMES = {
   blaster: { pre: ['Mega', 'Laser', 'Photon', 'Proton', 'Turbo', 'Sonic'], core: ['Blaster', 'Zapper', 'Ray', 'Stunner', 'Pulse'], suf: [' 9000', ' X', ' Mk III', ''] },
 };
 
-const PLAN_LABEL = { bhouse: 'House', pmonster: 'Monster', pdino: 'Dinosaur', panimal: 'Animal', posed: 'Posed mech', mech: 'Jointed mech', biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
+const PLAN_LABEL = { bcar: 'Car', bship: 'Starfighter', bhouse: 'House', pmonster: 'Monster', pdino: 'Dinosaur', panimal: 'Animal', posed: 'Posed mech', mech: 'Jointed mech', biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
 
 class Builder {
   constructor(inv, rand) {
@@ -1659,7 +1659,204 @@ function brickHouse(b, S) {
   return true;
 }
 
+// ---- Shared helpers for brick-placed vehicles ----
+function vkit(b) {
+  const K = creatureKit(b), I = [0, 0, 0, 1];
+  // Fill a rectangle with bricks or plates (h = 3 or 1), bottom at y.
+  const slab = (ids, x0, x1, z0, z1, y, h, cols) => {
+    const hh = h * 0.4;
+    for (let z = z0; z < z1;) {
+      const W = z + 2 <= z1 ? 2 : 1;
+      for (let x = x0; x < x1;) {
+        let L = x + 4 <= x1 ? 4 : x + 2 <= x1 ? 2 : 1, t = null;
+        while (L >= 1 && !(t = K.take('box', L, W, h, cols))) L = L === 4 ? 2 : L - 1;
+        if (!t) { x++; continue; }
+        K.put(ids, t, [x + L / 2, y + hh / 2, z + W / 2], I, { w: L, d: W });
+        x += L;
+      }
+      z += W;
+    }
+  };
+  const face = f => frameQuat([0, 1, 0], V.mul(f, -1));
+  const slope = (ids, pos, f, cols, L = 2, W = 2) => K.put(ids, K.take('slope', L, W, 3, cols) || K.take('slope', 2, 2, 3, cols), pos, face(f));
+  const ground = () => { let low = Infinity; for (const p of b.pieces) if (p.world) low = Math.min(low, p.world.y - (p.h || 3) * 0.2); if (isFinite(low)) for (const p of b.pieces) if (p.world) p.world.y -= low; };
+  return { ...K, I, slab, face, slope, ground };
+}
+
+function brickCar(b, S) {
+  const K = vkit(b), { take, deco, put, run, slab, slope, I } = K;
+  const rnd = b.rand, pk = a => a[Math.floor(rnd() * a.length)], R = (a, c) => a + (c - a) * rnd();
+  const P = b.pal, cols = [P.primary, P.secondary, P.accent].filter(Boolean).sort(() => rnd() - 0.5);
+  const main = cols[0], trim = cols[1] || P.joint, pop = cols[2] || trim, frame = P.joint || trim;
+  const blk = b.types.find(t => t.color.name === 'Black') ? b.types.find(t => t.color.name === 'Black').color : frame;
+  const glass = b.types.find(t => t.color.trans && t.shape === 'slope' && t.count >= 2) || b.types.find(t => t.color.trans && t.shape === 'box' && t.h === 3 && t.count >= 2);
+  const style = pk(['hotrod', 'hotrod', 'kart', 'roadster', 'coupe']);
+  b.carStyle = style;
+  const sc = [0.8, 0.85, 0.95, 1, 1.15, 1.3, 1.45][S];
+  const W = style === 'kart' ? 4 : 6, L = 2 * Math.round((style === 'kart' ? 6 : R(7, 9)) * sc), z0 = -L / 2, z1 = L / 2;
+  const fz = z0 + 2.5, rz = z1 - 2.5, x0 = -W / 2, x1 = W / 2, base = 1.9;
+  const tyre = deco(['wheel'], [blk]);
+  const wheel = (ids, x, z, big) => {
+    const wq = frameQuat([0, 1, 0], [0, 0, 1]), k = (big ? 2.1 : 1.5) * Math.min(1.3, sc), r = 0.95 * k;
+    if (tyre) put(ids, tyre, [x, r, z], wq, { h: 4.75, scale: k });
+    else for (const o of big ? [-0.6, 0.6] : [0]) put(ids, take('round', 2, 2, 3, [blk]), [x + o, r, z], frameQuat([1, 0, 0], [0, 1, 0]));
+    put(ids, take('round', 2, 2, 1, [frame, trim]) || take('round', 1, 1, 1, [frame]), [x + Math.sign(x) * 0.45 * k, r, z], frameQuat([Math.sign(x), 0, 0], [0, 1, 0]));
+  };
+  run('Build the chassis', ids => {
+    for (const x of [x0, x1 - 1]) slab(ids, x, x + 1, z0 + 1, z1 - 1, base, 1, [frame, blk]);
+    slab(ids, x0, x1, fz - 1, fz + 1, base + 0.4, 1, [frame]);
+    slab(ids, x0, x1, rz - 1, rz + 1, base + 0.4, 1, [frame]);
+  });
+  run('Fit the wheels', ids => {
+    const big = style === 'hotrod' || style === 'roadster';
+    for (const s of [-1, 1]) { wheel(ids, s * (W / 2 + 0.9), fz, false); wheel(ids, s * (W / 2 + (big ? 1.3 : 0.9)), rz, big); }
+  });
+  const y1 = base + 0.8;
+  if (style === 'kart') {
+    run('Build the tub', ids => {
+      slab(ids, x0, x1, z0 + 1, z1 - 1, y1, 1, [main]);
+      for (const s of [-1, 1]) slab(ids, s < 0 ? x0 : x1 - 1, s < 0 ? x0 + 1 : x1, z0 + 3, z1 - 2, y1 + 0.4, 3, [main]);
+      for (let x = x0; x < x1; x += 2) slope(ids, [x + 1, y1 + 0.4 + 0.6, z0 + 1], [0, 0, -1], [main]);
+      slab(ids, x0, x1, z1 - 2, z1, y1 + 0.4, 3, [trim]);
+    });
+    run('Add the seat and steering wheel', ids => {
+      slab(ids, -1, 1, 0, 2, y1 + 0.4, 1, [blk]);
+      slab(ids, -1, 1, 2, 3, y1 + 0.4, 3, [blk]);
+      put(ids, take('round', 1, 1, 3, [blk]), [0, y1 + 1.2, -1.5], frameQuat([0, 1, 0.6], [0, 0, 1]));
+      put(ids, take('round', 2, 2, 1, [blk]), [0, y1 + 1.9, -1.9], frameQuat([0, 0.6, -1], [0, 1, 0]));
+      if (rnd() < 0.6) slab(ids, x0 - 1, x1 + 1, z1 - 1, z1, y1 + 1.6, 1, [pop]);
+    });
+  } else {
+    const cabZ0 = style === 'coupe' ? -1 : 0, cabZ1 = z1 - 1, hoodTop = y1 + (style === 'roadster' ? 1.2 : 0.4);
+    run('Build the body', ids => {
+      slab(ids, x0, x1, z0 + 1, z1, y1, 1, [main]);
+      slab(ids, x0, x1, cabZ0, cabZ1, y1 + 0.4, 3, [main]);
+      slab(ids, x0, x1, cabZ0, cabZ1, y1 + 1.6, 3, [main]);
+      for (const s of [-1, 1]) slab(ids, s < 0 ? x0 - 1 : x1, s < 0 ? x0 : x1 + 1, cabZ0 + 1, cabZ1, y1 + 0.4, 1, [pop]);
+      if (style === 'roadster') {
+        slab(ids, x0 + 1, x1 - 1, z0 + 2, cabZ0, y1 + 0.4, 3, [main]);
+        for (let x = x0 + 1; x < x1 - 1; x += 2) slope(ids, [x + 1, y1 + 1.0, z0 + 1], [0, 0, -1], [main]);
+      }
+    });
+    run('Add the flame stripes', ids => {
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) put(ids, take('box', 2, 1, 1, [pop]) || take('box', 1, 1, 1, [pop]), [s * (W / 2 + 0.1), y1 + 1.0 + (i % 2) * 0.4, cabZ0 + 0.5 + i * 1.1], frameQuat([s, 0, 0], [0, 1, 0]), { w: 1, d: 2 });
+    });
+    if (style === 'hotrod' || style === 'roadster') run('Build the engine', ids => {
+      slab(ids, -1, 1, z0 + 2, cabZ0 - 1, y1 + 0.4, 3, [frame]);
+      slab(ids, -1, 1, z0 + 2, cabZ0 - 1, y1 + 1.6, 1, [blk]);
+      for (const z of [z0 + 2.5, z0 + 3.5]) put(ids, take('round', 1, 1, 3, [glass ? glass.color : pop, pop]), [0, y1 + 2.6, z], I);
+      for (const s of [-1, 1]) {
+        const a = [s * 1.6, y1 + 1.0, z0 + 3], e = [s * (W / 2 + 0.8), y1 + 0.2, cabZ1];
+        K.chain(ids, a, [s * (W / 2 + 0.8), y1 + 0.6, (a[2] + e[2]) / 2 - 2], e, [frame], 0);
+      }
+      slab(ids, x0 + 1, x1 - 1, z0, z0 + 1, base + 0.4, 3, [trim]);
+      slab(ids, x0 + 1, x1 - 1, z0, z0 + 1, base + 1.6, 3, [trim]);
+      for (let i = 0; i < 3; i++) put(ids, take('box', 4, 1, 1, [blk]) || take('box', 2, 1, 1, [blk]), [0, base + 0.8 + i * 0.8, z0 - 0.1], frameQuat([0, 0, -1], [0, 1, 0]), { w: 4, d: 1 });
+    });
+    else run('Build the bonnet', ids => {
+      slab(ids, x0, x1, z0 + 1, cabZ0, y1 + 0.4, 3, [main]);
+      for (let x = x0; x < x1; x += 2) slope(ids, [x + 1, y1 + 1.6 + 0.6, cabZ0 - 1], [0, 0, -1], [main]);
+    });
+    run(style === 'coupe' ? 'Build the cabin' : 'Build the chopped roof', ids => {
+      const ry = y1 + 2.8;
+      for (const s of [-1, 1]) for (const z of [cabZ0 + 0.5, cabZ1 - 0.5]) for (let k = 0; k < (style === 'coupe' ? 2 : 2); k++) put(ids, take('round', 1, 1, 3, [style === 'coupe' ? main : frame]) || take('box', 1, 1, 3, [main]), [s * (W / 2 - 0.5), ry + 0.6 + k * 1.2, z], I);
+      if (style === 'coupe' && glass) for (let x = x0 + 1; x < x1 - 1; x += 2) put(ids, glass, [x + 1, ry + 1.2, cabZ0 + 0.5], K.face([0, 0, -1]));
+      slab(ids, x0, x1, cabZ0, cabZ1, ry + 2.4, 1, [style === 'hotrod' ? trim : main]);
+      if (style === 'hotrod') slope(ids, [0, ry + 2.8 + 0.6, cabZ0 + 1], [0, 0, -1], [trim]);
+    });
+    if (rnd() < 0.4) run('Mount the guns', ids => {
+      for (const s of [-1, 1]) { const g = [s * 1.5, y1 + 2.4, z0 + 1]; K.bone(ids, [g[0], g[1], cabZ0 - 1], g, [P.joint || frame], true); put(ids, take('round', 1, 1, 1, [pop]), [g[0], g[1], z0 - 0.2], frameQuat([0, 0, -1], [0, 1, 0])); }
+    });
+  }
+  run('Add the lights', ids => {
+    const lt = b.types.find(t => t.color.trans && t.shape === 'round' && t.L === 1 && t.h === 1) || take('round', 1, 1, 1, [pop]);
+    for (const s of [-1, 1]) { put(ids, lt, [s * (W / 2 - 0.5), base + 1.4, z0 - 0.1], frameQuat([0, 0, -1], [0, 1, 0])); put(ids, take('round', 1, 1, 1, [P.accent || pop]), [s * (W / 2 - 0.5), base + 1.4, z1 + 0.1], frameQuat([0, 0, 1], [0, 1, 0])); }
+  });
+  b.noFinish = true;
+  K.ground();
+  return b.pieces.length >= 25;
+}
+
+function brickShip(b, S) {
+  const K = vkit(b), { take, put, run, slab, slope, I } = K;
+  const rnd = b.rand, pk = a => a[Math.floor(rnd() * a.length)], R = (a, c) => a + (c - a) * rnd();
+  const P = b.pal, cols = [P.primary, P.secondary, P.accent].filter(Boolean).sort(() => rnd() - 0.5);
+  const hull = cols[0], band = cols[1] || P.joint, pop = cols[2] || band, frame = P.joint || band;
+  const glass = b.types.find(t => t.color.trans && t.shape === 'slope' && t.count >= 2) || b.types.find(t => t.color.trans && t.h === 3 && t.count >= 2);
+  const lay = pk(['dart', 'twinboom', 'xwing', 'wedge']);
+  b.shipStyle = lay;
+  const sc = [0.7, 0.8, 0.9, 1, 1.2, 1.4, 1.6][S];
+  const L = 2 * Math.round(R(8, 11) * sc), FW = lay === 'wedge' ? 6 : 4, z0 = -L / 2, z1 = L / 2, y = 1.0;
+  const bandAt = z => { const k = Math.floor((z - z0) / 2); return k % 4 === 2 || (lay !== 'wedge' && k === 1) ? band : hull; };
+  run('Build the fuselage', ids => {
+    for (let z = z0 + 2; z < z1; z += 2) {
+      const w = lay === 'wedge' ? Math.min(FW, 2 + 2 * Math.floor((z - z0) / 3)) : FW, c = bandAt(z);
+      slab(ids, -w / 2, w / 2, z, z + 2, y, 3, [c]);
+      slab(ids, -w / 2, w / 2, z, z + 2, y + 1.2, 1, [z < 0 ? frame : c]);
+    }
+  });
+  run('Shape the nose', ids => {
+    for (let x = -1; x < 1; x += 2) slope(ids, [x + 1, y + 0.6, z0 + 1], [0, 0, -1], [hull, band]);
+    for (let x = -FW / 2; x < FW / 2; x += 2) if (Math.abs(x + 1) > 1) slope(ids, [x + 1, y + 0.6, z0 + 3], [Math.sign(x + 1) * 0.3, 0, -1], [hull]);
+    slope(ids, [0, y + 2.2, z0 + 3], [0, 0, -1], [band, hull]);
+  });
+  run('Fit the canopy', ids => {
+    const t = glass || take('slope', 2, 2, 3, [P.joint]);
+    put(ids, t, [0, y + 2.2, z0 + 5], K.face([0, 0, -1]));
+    put(ids, take('box', 2, 2, 1, [glass ? glass.color : frame]) || t, [0, y + 1.8, z0 + 7], I);
+    slope(ids, [0, y + 2.2, z0 + 9], [0, 0, 1], [hull]);
+  });
+  const span = Math.round(R(5, 8) * sc), wingY = y + 0.4;
+  const tips = [];
+  run(lay === 'xwing' ? 'Build the X-wings' : 'Build the wings', ids => {
+    if (lay === 'xwing') {
+      for (const s of [-1, 1]) for (const v of [-1, 1]) {
+        const a = 0.3 * v, out = [s * Math.cos(a), Math.sin(a), 0], q = frameQuat([-s * Math.sin(a), Math.cos(a), 0], [0, 0, 1]);
+        for (let i = 0; i < span; i += 2) for (let z = 0; z < 6; z += 2) put(ids, take('box', 2, 2, 1, [i >= span - 2 ? pop : hull]), V.add([s * (FW / 2 + 1), wingY + 0.6 + v * 0.3, z1 - 7 + z], V.mul(out, i + 0.2)), q);
+        tips.push(V.add([s * (FW / 2 + 1), wingY + 0.6 + v * 0.3, z1 - 6], V.mul(out, span)));
+      }
+    } else {
+      const sweep = lay === 'wedge' ? 1.2 : R(0.4, 0.9);
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < span; i++) {
+          const zs = z1 - 6 + Math.round(i * sweep), ze = Math.min(z1, zs + Math.max(2, 6 - Math.round(i * 0.5)));
+          const xa = s < 0 ? -FW / 2 - i - 1 : FW / 2 + i;
+          slab(ids, xa, xa + 1, zs, ze, wingY, 1, [i >= span - 2 ? pop : i % 3 === 1 ? band : hull]);
+        }
+        tips.push([s * (FW / 2 + span), wingY + 0.6, z1 - 6 + Math.round(span * sweep)]);
+      }
+    }
+  });
+  if (lay === 'twinboom') run('Build the engine booms', ids => {
+    for (const s of [-1, 1]) { const x = s * (FW / 2 + Math.max(2, Math.round(span * 0.5))); for (let z = z0 + 4; z < z1; z += 1.2) put(ids, take('round', 2, 2, 3, [z > 0 ? hull : band]), [x, wingY + 1.2, z], frameQuat([0, 0, 1], [0, 1, 0])); }
+  });
+  run('Add the engines', ids => {
+    for (const s of [-1, 1]) {
+      const x = s * (FW / 2 - 1);
+      for (let k = 0; k < 2; k++) put(ids, take('round', 2, 2, 3, [frame]), [x, y + 1.2, z1 + 0.6 + k * 1.2], frameQuat([0, 0, 1], [0, 1, 0]));
+      const th = b.types.find(t => t.color.trans && t.shape === 'round' && t.L === 2) || take('round', 2, 2, 1, [pop]);
+      put(ids, th, [x, y + 1.2, z1 + 2.9], frameQuat([0, 0, 1], [0, 1, 0]));
+    }
+  });
+  run('Mount the wingtip guns', ids => {
+    for (const t of tips) { K.bone(ids, V.add(t, [0, 0, 1]), V.add(t, [0, 0, -5 * sc]), [P.joint || frame], true); put(ids, take('round', 1, 1, 1, [pop]), V.add(t, [0, 0, -5 * sc - 0.4]), frameQuat([0, 0, -1], [0, 1, 0])); }
+  });
+  run('Add the tail fins', ids => {
+    const fin = take('box', 4, 1, 1, [hull]) || take('box', 2, 1, 1, [hull]);
+    const n = lay === 'dart' ? 1 : 2;
+    for (let i = 0; i < n; i++) { const x = n === 1 ? 0 : (i ? 1 : -1) * (FW / 2 - 0.5), lean = n === 1 ? 0 : (i ? 0.35 : -0.35); for (let k = 0; k < 2; k++) put(ids, fin, [x + lean * (k + 0.5), y + 2.2 + k * 1.0, z1 - 2 + k], frameQuat([Math.cos(lean), Math.sin(lean), 0], [0, 0, 1]).map(v => v), { w: 1, d: fin?.L || 4 }); }
+  });
+  run('Add the details', ids => {
+    for (let i = 0; i < 3; i++) put(ids, take('box', 2, 1, 1, [frame]) || take('box', 1, 1, 1, [frame]), [(i - 1) * 1.0, y + 1.8, z1 - 5], frameQuat([0, 1, 0], [1, 0, 0]), { w: 1, d: 2 });
+    for (const s of [-1, 1]) put(ids, take('box', 1, 1, 1, [pop]), [s * (FW / 2 + 0.2), y + 0.8, z0 + 6], frameQuat([s, 0, 0], [0, 1, 0]));
+  });
+  b.noFinish = true;
+  K.ground();
+  return b.pieces.length >= 30;
+}
+
 const PLAN_FN = {
+  bcar: b => brickCar(b, b.S), bship: b => brickShip(b, b.S),
   bhouse: b => brickHouse(b, b.S),
   pmonster: b => posedCreature(b, b.S, 'monster'), pdino: b => posedCreature(b, b.S, 'dinosaur'), panimal: b => posedCreature(b, b.S, 'animal'),
   posed: b => posedMech(b, b.S),
@@ -1803,7 +2000,7 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
           const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length + tryN * 977));
           b.S = S;
           const ok = PLAN_FN[plan](b);
-          if (ok && !b.creature && plan !== 'posed' && plan !== 'bhouse') finish(b, S);
+          if (ok && !b.creature && !b.noFinish && plan !== 'posed' && plan !== 'bhouse') finish(b, S);
           if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
           if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
         }

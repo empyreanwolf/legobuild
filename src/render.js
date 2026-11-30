@@ -344,6 +344,7 @@ export class Viewer {
       if (p.world) {
         group.position.set(p.world.x, p.world.y, p.world.z);
         if (p.quat) group.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+        if (p.scale) group.scale.setScalar(p.scale);
       } else if (p.tech) {
         // Technic pieces use studs on every axis; pins sit on the boundary between two layers.
         group.position.set(p.x + p.w / 2, p.y + p.h / 2, p.shape === 'tpin' ? p.z : p.shape === 'taxle' ? p.z + p.L / 2 : p.z + 0.5);

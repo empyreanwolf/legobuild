@@ -85,6 +85,11 @@ export function sandboxPile({ main, second, accent, frame = 'Dark Bluish Gray' }
   // A second grey for two-tone mech frames.
   const g2 = colorOf(/Dark/.test(frame || '') ? 'Light Bluish Gray' : 'Dark Bluish Gray');
   for (const [num, name, cat, qty] of [['4032', 'Plate Round 2 x 2', 21, 40], ['4073', 'Plate Round 1 x 1', 21, 40], ['3062b', 'Brick Round 1 x 1', 20, 40], ['3941', 'Brick Round 2 x 2', 20, 12], ['3003', 'Brick 2 x 2', 11, 16], ['3004', 'Brick 1 x 2', 11, 16], ['3022', 'Plate 2 x 2', 14, 16], ['3039', 'Slope 45 2 x 2', 3, 12]]) add({ num, ld: num, name, cat, qty, img: '', color: g2, role: 'frame' });
+  // Wheels and canopy glass for cars and starfighters.
+  add({ num: '56891', ld: '56891', name: 'Tyre 30.4 x 14', cat: 29, qty: 12, img: '', color: colorOf('Black') });
+  add({ num: '56902', ld: '56902', name: 'Wheel Rim 18 x 14', cat: 29, qty: 12, img: '', color: colorOf('Light Bluish Gray') });
+  add({ num: '3039', ld: '3039', name: 'Slope 45 2 x 2', cat: 3, qty: 12, img: '', color: colorOf('Trans-Clear') });
+  add({ num: '98138', ld: '98138', name: 'Tile Round 1 x 1', cat: 19, qty: 12, img: '', color: colorOf('Trans-Orange') || colorOf('Trans-Yellow') });
   // Creature bits: claws/teeth, big horns, eyes.
   const white = colorOf('White'), blk = colorOf('Black');
   add({ num: '53451', ld: '53451', name: 'Barb / Claw / Tooth Small', cat: 27, qty: 40, img: '', color: white, role: 'accent' });
