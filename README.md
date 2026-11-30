@@ -47,3 +47,5 @@ Brick builds end with a detail pass that uses hinges, panels, pipes (hoses, nozz
 Scan a photo: pick a photo of a LEGO model, choose Claude, ChatGPT or Gemini (paste your own API key, saved in this browser only, or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` in Vercel), or use the free colours-only mode. The AI lists the bricks it can see; you can fix the counts, then "Build it in 3D" saves the pile to My boxes and builds a similar model with step-by-step instructions.
 
 Loose pieces: in the scan dialog choose "Loose pieces" and photograph a pile of bricks. The AI counts them and adds them to one "My pieces" box (each photo adds to it), which you can build from alone or with your sets.
+
+Sandbox: the Sandbox button builds with every common part in colours you pick (body, armour, trim, frame), no box limits. The "Jointed mech" kind makes a posable-frame style mech: ball-joint spine, knees, hips and elbows, armour plates, a shield and a sword. The scan dialog's "Sandbox" tick rebuilds a photographed model the same way, using its colours. Any box can also offer the Jointed mech if it has the right brick sizes.

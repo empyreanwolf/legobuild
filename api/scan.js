@@ -6,7 +6,7 @@ const PROMPT = `You are a LEGO expert. Look at this photo of a LEGO model and wo
 Reply with ONLY one JSON object, no prose, in this shape:
 {
  "title": "short name for the model",
- "kind": "robot|monster|animal|car|spaceship|house|blaster|dinosaur|castle|boat|plane|other",
+ "kind": "robot|mech|monster|animal|car|spaceship|house|blaster|dinosaur|castle|boat|plane|other",
  "summary": "one or two sentences on what you see",
  "parts": [
   {"type":"brick|plate|tile|slope|round|technic_beam|technic_pin|wheel|ball_joint|hinge|other",

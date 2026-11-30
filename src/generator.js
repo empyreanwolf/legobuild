@@ -18,6 +18,7 @@ export function makeRng(seed) {
 // What the user can ask for, and which body plans make it.
 export const KINDS = {
   robot: { label: 'Robot', plans: ['biped', 'biped', 'tank'] },
+  mech: { label: 'Jointed mech', plans: ['mech'] },
   monster: { label: 'Monster', plans: ['spider', 'blob', 'mbiped'] },
   animal: { label: 'Animal', plans: ['beast', 'longneck'] },
   car: { label: 'Car', plans: ['car'] },
@@ -31,6 +32,7 @@ export const KINDS = {
 };
 
 const NAMES = {
+  mech: { pre: ['Strike', 'Zeta', 'Alpha', 'Titan', 'Nova', 'Omega', 'Iron'], core: ['Core', 'Frame', 'Guard', 'Knight', 'Striker', 'Vanguard'], suf: [' MK-II', ' Zero', ' X', ''] },
   robot: { pre: ['Mega', 'Turbo', 'Captain', 'Rusty', 'Chrome', 'Doctor', 'Atomic', 'Little'], core: ['Bolt', 'Servo', 'Piston', 'Volt', 'Circuit', 'Sprocket', 'Rivet', 'Widget'], suf: ['-tron', ' X', ' 3000', ' Mk II', 'bot', ''] },
   monster: { pre: ['Grim', 'Baron', 'Sneaky', 'Big', 'Mega', 'Old'], core: ['Fang', 'Gloom', 'Snarl', 'Grub', 'Chomp', 'Mire', 'Gnash', 'Blort'], suf: ['zilla', 'osaur', 'ling', ' the Terrible', ''] },
   animal: { pre: ['Little', 'Fuzzy', 'Lucky', 'Sir', 'Happy', 'Big'], core: ['Pebble', 'Biscuit', 'Waffles', 'Noodle', 'Pickles', 'Muffin', 'Sprout'], suf: [''] },
@@ -44,7 +46,7 @@ const NAMES = {
   blaster: { pre: ['Mega', 'Laser', 'Photon', 'Proton', 'Turbo', 'Sonic'], core: ['Blaster', 'Zapper', 'Ray', 'Stunner', 'Pulse'], suf: [' 9000', ' X', ' Mk III', ''] },
 };
 
-const PLAN_LABEL = { biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
+const PLAN_LABEL = { mech: 'Jointed mech', biped: 'Walker', mbiped: 'Walking monster', tank: 'Tank-bot', beast: 'Four-legged animal', longneck: 'Long-necked animal', spider: 'Crawler', blob: 'Blob monster', car: 'Car', ship: 'Spaceship', house: 'House', blaster: 'Blaster', dino: 'Dinosaur', castle: 'Castle tower', boat: 'Boat', plane: 'Plane' };
 
 class Builder {
   constructor(inv, rand) {
@@ -429,6 +431,71 @@ function biped(b, S, monster) {
   return true;
 }
 
+// Jointed mech in the style of a posable frame: a thin grey skeleton of ball joints with armour clipped on.
+// Colour roles: frame = joints, body = chest, shell = armour, accent = trim.
+function mech(b, S) {
+  const P = b.pal, M = 7;
+  const frame = P.joint, shell = P.secondary, body = P.primary, acc = P.accent || P.primary;
+  const pick = (shape, L, W, h, ...cols) => {
+    const c = b.types.filter(t => t.count > 0 && t.h === h && !t.tile && t.shape === shape && ((t.L === L && t.W === W) || (t.L === W && t.W === L)));
+    for (const col of cols) { const f = c.find(t => t.color.id === col.id && t.count >= 2); if (f) return f; }
+    return c.find(t => t.count >= 2) || null;
+  };
+  const ball = { num: 'ball', ld: 'ball', name: 'Technic Ball Joint', img: '', color: frame, key: 'ball|' + frame.id, shape: 'ball', studs: false, h: 2, L: 1, W: 1, count: 999 };
+  const need = {};
+  const get = (id, ...a) => { const t = pick(...a); if (!t) throw new Error('mech:' + id); return t; };
+  let T;
+  try {
+    T = {
+      foot: get('foot', 'box', 3, 2, 3, frame), toe: get('toe', 'box', 3, 1, 1, acc), limb: get('limb', 'box', 1, 1, 3, frame),
+      thigh: get('thigh', 'box', 1, 2, 3, shell), pelvisA: get('pa', 'box', 3, 2, 3, acc), pelvisB: get('pb', 'box', 3, 1, 3, acc),
+      chestA: get('ca', 'box', 3, 2, 3, body), chestB: get('cb', 'box', 3, 1, 3, body),
+      yoke: get('yoke', 'box', 4, 2, 1, shell), yokeC: get('yc', 'box', 2, 1, 1, shell), pad: get('pad', 'box', 2, 2, 3, shell),
+      spine: get('spine', 'round', 1, 1, 3, frame), head: get('head', 'box', 3, 2, 3, shell), shield: get('shield', 'box', 2, 2, 3, acc),
+    };
+  } catch (e) { return false; }
+  const blade = b.types.find(t => t.count >= 1 && t.shape === 'round' && t.L === 1 && t.W === 1 && t.h === 3 && t.color.trans) || T.spine;
+  const seg = [1, 1, 2, 2, 3, 3, 4][S], chestLayers = [1, 1, 2, 2, 2, 3, 3][S];
+  const mx = (x, w) => M - x - w;
+  const both = (t, x, y, z, w, d, ids) => { ids.push(b.put(t, x, y, z, w, d)); if (mx(x, w) !== x) ids.push(b.put(t, mx(x, w), y, z, w, d)); };
+  const run = (label, fn) => { b.step(label); const ids = []; fn(ids); if (ids.length) b.addToStep(ids); };
+
+  let y = 0;
+  run('Build the feet', ids => { both(T.foot, 0, 0, -1, 3, 2, ids); both(T.toe, 0, 0, -2, 3, 1, ids); });
+  y = 3;
+  run('Snap on the ankle joints', ids => both(ball, 1, y, 0, 1, 1, ids));
+  y += 2;
+  run('Build the shins', ids => { for (let i = 0; i < seg; i++) { both(T.limb, 1, y, 0, 1, 1, ids); y += 3; } });
+  run('Snap on the knee joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
+  run('Build the thighs', ids => { for (let i = 0; i < seg; i++) { both(T.thigh, 1, y, 0, 1, 2, ids); y += 3; } });
+  run('Snap on the hip joints', ids => { both(ball, 1, y, 0, 1, 1, ids); y += 2; });
+  run('Build the hips', ids => { both(T.pelvisA, 0, y, -1, 2, 3, ids); both(T.pelvisB, 2, y, -1, 1, 3, ids); ids.push(b.put(T.pelvisB, 3, y, -1, 1, 3)); y += 3; });
+  run('Build the ball-joint spine', ids => { ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; ids.push(b.put(T.spine, 3, y, 0, 1, 1)); y += 3; ids.push(b.put(ball, 3, y, 0, 1, 1)); y += 2; });
+  const chestY = y;
+  run('Build the chest', ids => { for (let i = 0; i < chestLayers; i++) { both(T.chestA, 0, y, -1, 2, 3, ids); both(T.chestB, 2, y, -1, 1, 3, ids); ids.push(b.put(T.chestB, 3, y, -1, 1, 3)); y += 3; } });
+  const yokeY = y;
+  run('Add the shoulder plates', ids => { both(T.yoke, -1, y, 0, 4, 2, ids); ids.push(b.put(T.yokeC, 3, y, 0, 1, 2)); y += 1; });
+  run('Add the shoulder armour', ids => both(T.pad, -1, y, 0, 2, 2, ids));
+  // Arms hang under the shoulder plates: ball joints, upper arm, elbow, then a shield on the left and a sword on the right.
+  const armTop = yokeY;
+  let ay = armTop - 3;
+  run('Hang the upper arms', ids => { const n = Math.max(1, seg - 1); for (let i = 0; i < n; i++) { both(T.limb, -1, ay, 0, 1, 1, ids); ay -= 3; } });
+  run('Snap on the elbow joints', ids => { both(ball, -1, ay - 1, 0, 1, 1, ids); ay -= 2; });
+  run('Add the shield and the sword hand', ids => {
+    ids.push(b.put(T.shield, -2, ay - 2, 0, 2, 2));
+    ids.push(b.put(T.limb, 7, ay - 2, 0, 1, 1));
+    ids.push(b.put(blade, 7, ay - 5, 0, 1, 1));
+  });
+  run('Snap on the neck joint', ids => ids.push(b.put(ball, 3, y, 0, 1, 1)));
+  const headY = y + 2;
+  run('Build the head', ids => ids.push(b.put(T.head, 2, headY, 0, 3, 2)));
+  b.eyes(2, 5, 0, headY + 3, M);
+  b.decorate(['fin', 'antenna', 'spike'], { x0: 2, x1: 5, z0: 0, z1: 2 }, 2, 'Add the head fins', { mirror: M });
+  b.decorate(['gem'], { x0: -2, x1: 0, z0: 0, z1: 2 }, 1, 'Add the shield gem');
+  b.decorate(['pipe', 'antenna'], { x0: -1, x1: 8, z0: 0, z1: 2 }, 2, 'Add the backpack cannons', { mirror: M });
+  return b.pieces.length >= 12;
+}
+
 function tank(b, S) {
   const P = b.pal;
   const bw = [2, 4, 6, 8, 10, 12, 14][S], bl = [2, 4, 6, 8, 10, 12, 14][S], M = bw, cx = bw / 2;
@@ -748,7 +815,7 @@ function plane(b, S) {
 }
 
 const PLAN_FN = {
-  biped: b => biped(b, b.S, false), mbiped: b => biped(b, b.S, true), tank: b => tank(b, b.S),
+  mech: b => mech(b, b.S), biped: b => biped(b, b.S, false), mbiped: b => biped(b, b.S, true), tank: b => tank(b, b.S),
   beast: b => beast(b, b.S), longneck: b => longneck(b, b.S), spider: b => spider(b, b.S), blob: b => blob(b, b.S),
   car: b => car(b, b.S), ship: b => ship(b, b.S), house: b => house(b, b.S), blaster: b => blaster(b, b.S),
   dino: b => dino(b, b.S), castle: b => castle(b, b.S), boat: b => boat(b, b.S), plane: b => plane(b, b.S),
@@ -788,6 +855,7 @@ export function analyze(parts) {
     castle: { score: lvl(vol, 150, 350, 800), why: 'Lots of bricks for tall walls' },
     boat: { score: Math.min(lvl(plates, 6, 15, 30), lvl(pieces, 15, 35, 70)), why: `${plates} plates for the hull and deck` },
     plane: { score: Math.min(lvl(longPlates, 2, 6, 12), lvl(pieces, 15, 30, 60)), why: longPlates >= 2 ? `${longPlates} long plates for wings` : 'Needs long plates for wings' },
+    mech: (() => { try { const b = new Builder(inv, makeRng(3)); b.S = 2; return { score: mech(b, 2) ? Math.min(3, Math.max(1, general)) : 0, why: 'Ball-joint frame with armour and a shield' }; } catch { return { score: 0, why: 'Needs more brick sizes' }; } })(),
     blaster: { score: lvl(pieces, 10, 20, 40), why: glassN ? 'Has clear pieces for a scope' : `${pieces} usable bricks and plates` },
   };
   return Object.entries(out).map(([kind, v]) => ({ kind, label: KINDS[kind].label, ...v })).sort((a, c) => c.score - a.score);

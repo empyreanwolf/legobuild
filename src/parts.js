@@ -139,5 +139,11 @@ export function buildInventory(parts) {
   const accent = allColors.find(c => c.trans && saturation(c.rgb) > 0.3)
     || bright.find(c => c !== primary && c !== secondary && saturation(c.rgb) > 0.5)
     || allColors.find(c => lightness(c.rgb) > 0.85) || secondary;
-  return { types, decos, unused, palette: { primary, secondary, joint, accent } };
+  const palette = { primary, secondary, joint, accent };
+  // Sandbox piles say which colour plays which part (main, second, accent, frame).
+  for (const [role, k] of [['main', 'primary'], ['second', 'secondary'], ['accent', 'accent'], ['frame', 'joint']]) {
+    const c = parts.find(p => p.role === role)?.color;
+    if (c) palette[k] = c;
+  }
+  return { types, decos, unused, palette };
 }

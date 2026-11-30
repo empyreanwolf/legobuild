@@ -5,7 +5,7 @@ import { generateTechnic, analyzeTechnic, technicStock } from './technic.js';
 // Bricks style stacks studded bricks; Technic style criss-crosses beams joined with pins.
 const makeBuild = (parts, opts) => (state.style === 'technic' ? generateTechnic : generate)(parts, opts);
 import { Viewer } from './render.js';
-import { shrink, scanWithAI, colourGuess, buildPile } from './scan.js';
+import { shrink, scanWithAI, colourGuess, buildPile, sandboxPile, COLOR_NAMES, colorOf } from './scan.js';
 
 const $ = id => document.getElementById(id);
 const els = {
@@ -524,6 +524,18 @@ function renderScan() {
   out.querySelectorAll('input[data-i]').forEach(inp => inp.addEventListener('input', () => { scan.pile.parts[+inp.dataset.i].qty = Math.max(0, +inp.value || 0); }));
 }
 sc('scanbuild').addEventListener('click', () => {
+  if (sc('scansand').checked && sc('scanmode').value !== 'parts') {
+    // Pick the photo's colours by how many bricks wear them: greys are the frame, then body, armour, trim.
+    const tally = new Map();
+    for (const p of scan.pile.parts) tally.set(p.color.name, (tally.get(p.color.name) || 0) + p.qty);
+    const names = [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    const isGrey = n => /gray|black/i.test(n);
+    const bright = names.filter(n => !isGrey(n) && n !== 'White');
+    const roles = { main: bright[0] || 'Blue', second: names.includes('White') ? 'White' : (bright[1] || 'White'), accent: bright[1] && bright[1] !== 'White' ? bright[1] : (bright[2] || 'Red'), frame: names.find(n => /dark.*gray|black/i.test(n)) || 'Dark Bluish Gray' };
+    sc('scandlg').close();
+    buildSandbox(roles, 'mech', `Sandbox from photo: ${scan.guess.title || 'model'}`);
+    return;
+  }
   if (sc('scanmode').value === 'parts') {
     // Merge into one persistent "My pieces" box so every photo adds to the same pile.
     const num = 'mypieces-1';
@@ -551,5 +563,28 @@ sc('scanbuild').addEventListener('click', () => {
   store.set('btb2:set:' + num, JSON.stringify(data));
   sc('scandlg').close();
   const kind = scan.guess.kind;
-  run({ sets: [num], mode: ['robot', 'monster', 'animal', 'car', 'spaceship', 'house', 'blaster', 'dinosaur', 'castle', 'boat', 'plane'].includes(kind) ? kind : 'surprise' });
+  run({ sets: [num], mode: ['robot', 'mech', 'monster', 'animal', 'car', 'spaceship', 'house', 'blaster', 'dinosaur', 'castle', 'boat', 'plane'].includes(kind) ? kind : 'surprise' });
+});
+
+
+// ---- Sandbox ----
+function buildSandbox(roles, mode, name) {
+  const parts = sandboxPile(roles);
+  const num = `sandbox${Date.now().toString(36)}-1`;
+  const total = parts.reduce((n, p) => n + p.qty, 0);
+  store.set('btb2:set:' + num, JSON.stringify({ set: { num, name: name || `Sandbox: ${roles.main}, ${roles.second}, ${roles.accent}`, year: '', img: '', numParts: total }, parts }));
+  state.style = 'bricks'; state.styleChosen = true;
+  els.size.value = '2';
+  run({ sets: [num], mode, size: '2' });
+}
+const sdef = { main: 'Blue', second: 'White', accent: 'Red', frame: 'Dark Bluish Gray' };
+for (const k of Object.keys(sdef)) {
+  const sel = sc('sand-' + k);
+  sel.innerHTML = COLOR_NAMES.map(n => `<option${n === sdef[k] ? ' selected' : ''}>${n}</option>`).join('');
+}
+sc('sandbtn').addEventListener('click', () => sc('sanddlg').showModal());
+sc('sandgo').addEventListener('click', () => {
+  const roles = Object.fromEntries(Object.keys(sdef).map(k => [k, sc('sand-' + k).value]));
+  sc('sanddlg').close();
+  buildSandbox(roles, 'mech');
 });

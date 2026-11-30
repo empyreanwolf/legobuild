@@ -36,6 +36,7 @@
       </label>
       <button class="btn primary" id="build" type="submit">Build</button>
       <button class="btn" id="scanbtn" type="button">Scan a photo</button>
+      <button class="btn" id="sandbtn" type="button">Sandbox</button>
     </form>
     <div id="boxes" class="boxes" aria-label="My boxes" hidden></div>
     <nav id="kinds" class="kinds" aria-label="What to build" hidden></nav>
@@ -115,6 +116,21 @@
     </form>
   </dialog>
 
+  <dialog id="sanddlg" class="scan">
+    <form method="dialog" id="sandform">
+      <h2>Sandbox</h2>
+      <p>Build with every common part in the colours you pick, with no box limits. You get a jointed mech: a ball-joint frame with armour, a shield and a sword.</p>
+      <label class="scan-row"><span>Body</span><select id="sand-main"></select></label>
+      <label class="scan-row"><span>Armour</span><select id="sand-second"></select></label>
+      <label class="scan-row"><span>Trim</span><select id="sand-accent"></select></label>
+      <label class="scan-row"><span>Frame</span><select id="sand-frame"></select></label>
+      <div class="dlg-actions">
+        <button class="btn" value="cancel" formnovalidate>Close</button>
+        <button class="btn primary" id="sandgo" type="button">Build a mech</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="scandlg" class="scan">
     <form method="dialog" id="scanform">
       <h2>Scan a photo</h2>
@@ -135,6 +151,7 @@
           <option value="free">Free: colours only, no AI</option>
         </select>
       </label>
+      <label class="scan-row"><span></span><span style="width:auto;font-weight:400"><input type="checkbox" id="scansand" style="width:auto"> Sandbox: rebuild it from any parts in the photo's colours</span></label>
       <label class="scan-row" id="scankeyrow"><span>Key</span><input id="scankey" type="password" placeholder="Paste your API key (saved in this browser only)" autocomplete="off" /></label>
       <p id="scanmsg" class="keynote"></p>
       <div id="scanout" hidden></div>

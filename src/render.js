@@ -134,6 +134,8 @@ function pieceGeometry(p) {
     body = technicBent(p.s, p.t);
   } else if (p.shape === 'tang') {
     body = technicAngled(p.angle, p.sgn);
+  } else if (p.shape === 'ball') {
+    body = new THREE.SphereGeometry(0.56, 20, 14);
   } else if (p.shape === 'tpanel') {
     body = technicPanel(p.w, p.h, p.sgn);
   } else if (p.shape === 'tconn') {
@@ -395,7 +397,7 @@ export class Viewer {
       for (const o of this.objs) { o.mesh.geometry = o.block.full; o.lines.geometry = o.block.edges; }
       return;
     }
-    const todo = this.objs.filter(o => !o.piece.tech && !o.piece.world && !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
+    const todo = this.objs.filter(o => !o.piece.tech && o.piece.shape !== 'ball' && !o.piece.world && !(o.piece.deco === 'wheel' || o.piece.eye && o.piece.shape === 'deco'));
     const ids = [...new Set(todo.map(o => ldrawId(o.piece)))];
     let done = 0;
     onProgress?.(0, ids.length);

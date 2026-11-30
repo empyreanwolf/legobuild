@@ -57,6 +57,32 @@ export function toPart(g) {
   return null;
 }
 
+export const COLOR_NAMES = Object.values(COLORS).filter(c => !c[3]).map(c => c[1]);
+
+// Sandbox: every common part in the colours you choose, plenty of each. Roles tell the builder which colour is which.
+export function sandboxPile({ main, second, accent, frame = 'Dark Bluish Gray' }) {
+  const roles = [[main, 'main'], [second, 'second'], [accent, 'accent'], [frame, 'frame']];
+  const parts = [], seen = new Set();
+  const add = p => { const k = `${p.num}|${p.color.id}`; if (!seen.has(k)) { seen.add(k); parts.push(p); } };
+  const sizes = (type, table, cat, qty, name) => Object.keys(table).map(k => { const [L, W] = k.split('x').map(Number); return { type, L, W, qty, name }; });
+  for (const [cname, role] of roles) {
+    const gs = [
+      ...sizes('brick', BRICK, 11, 40), ...sizes('plate', PLATE, 14, 40), ...sizes('tile', TILE, 19, 20), ...sizes('slope', SLOPE, 37, 20),
+      { type: 'round', L: 1, W: 1, qty: 30 }, { type: 'round', L: 2, W: 2, qty: 10 },
+    ];
+    for (const g of gs) { const p = toPart({ ...g, color: cname }); if (p) add({ ...p, role }); }
+    if (role !== 'frame') {
+      const mk = (num, name, cat, qty) => { const color = colorOf(cname); add({ num: String(num), ld: String(num), name, cat, qty, img: '', color, role }); };
+      mk(3937, 'Hinge Brick 1 x 2 Base', 7, 8); mk(32013, 'Technic Pin Connector Perpendicular', 53, 8); mk(87087, 'Panel 1 x 2 x 1 Fairing', 7, 8);
+    }
+  }
+  const dark = colorOf(frame);
+  add({ num: '98138', ld: '98138', name: 'Bar 4L Light Saber Blade', cat: 7, qty: 6, img: '', color: colorOf('Trans-Pink'), role: 'accent' });
+  add({ num: '4276', ld: '4276', name: 'Equipment Hose Nozzle', cat: 7, qty: 6, img: '', color: dark, role: 'frame' });
+  add({ num: '3941', ld: '3941', name: 'Brick Round 1 x 1', cat: 5, qty: 12, img: '', color: colorOf('Trans-Pink') });
+  return parts;
+}
+
 // Merge the same part+colour and drop anything we can't rebuild (listed separately).
 export function buildPile(guess) {
   const pile = new Map(), skipped = [];
