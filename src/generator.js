@@ -940,7 +940,7 @@ function posedMech(b, S) {
   const plate = (ids, t, pos, up, face) => put(ids, t, pos, Q(up, V.mul(face, -1)));
 
   // ---- Pose ----
-  const side = sg(), stride = R(0.8, 2.2) * sc, wide = R(0.3, 1.3) * sc, crouch = R(0, 0.9) * sc;
+  const side = sg(), stride = R(0.8, 1.9) * sc, wide = R(0.3, 1.2) * sc, crouch = R(0, 0.7) * sc;
   const heavy = arch === 'trooper' || arch === 'squad' || (arch === 'frame' && rnd() < 0.3);
   const legStyle = arch === 'ronin' || arch === 'gundam' || arch === 'trooper' ? 'chunky' : arch === 'squad' ? 'frame' : heavy ? 'chunky' : pk(['frame', 'frame', 'long', 'chunky']);
   const legK = (legStyle === 'long' ? 1.35 : legStyle === 'chunky' ? 0.9 : 1) * (arch === 'trooper' ? 0.75 : arch === 'squad' ? 0.8 : arch === 'gundam' ? 1.25 : 1);
@@ -952,7 +952,7 @@ function posedMech(b, S) {
     legs[s] = { foot, ankle, hip, knee: ik(hip, ankle, l1, l2, [s * 0.2, 0, -1]) };
   }
   // The spine curve sets the silhouette: hunched, upright or arched back.
-  const twist = R(0.15, 0.5) * sg(), pitch = R(-0.05, 0.45), bow = R(-0.4, 1.6) * sc, spineLen = R(3.2, 4.6) * sc;
+  const twist = R(0.1, 0.35) * sg(), pitch = R(-0.05, 0.25), bow = R(-0.3, 0.9) * Math.min(sc, 1.15), spineLen = R(3.2, 4.4) * sc;
   const S0 = V.add(P0, [0, 0.9, 0]);
   const spineDir = rotY(rotX([0, 1, 0], -pitch), twist), back0 = rotY([0, 0, 1], twist);
   const S2 = V.add(S0, V.mul(spineDir, spineLen)), S1 = V.add(V.lerp(S0, S2, 0.5), V.mul(back0, bow));
