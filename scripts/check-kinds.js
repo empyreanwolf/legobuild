@@ -7,7 +7,7 @@ const D = process.env.TESTDATA || '/home/claude/testdata/';
 const load = f => f === 'SB' ? sandboxPile({ main: 'Blue', second: 'White', accent: 'Red', frame: 'Dark Bluish Gray' })
   : JSON.parse(fs.readFileSync(D + f)).results.filter(r => !r.is_spare).map(r => ({ num: r.part.part_num, name: r.part.name, cat: r.part.part_cat_id, qty: r.quantity, img: r.part.part_img_url, color: { id: r.color.id, name: r.color.name, rgb: r.color.rgb, trans: r.color.is_trans } }));
 const kinds = ['robot', 'monster', 'animal', 'spaceship', 'house', 'blaster', 'dinosaur', 'castle', 'boat', 'plane', 'insect', 'car', 'mech'];
-const by = {}; const byPlan = {}; let bad = 0;
+const by = {}; const byPlan = {}; const raw = {}; let bad = 0;
 for (const f of ['SB', ...fs.readdirSync(D).filter(f => f.endsWith('.json'))]) for (const mode of kinds) for (const seed of [4, 6, 8, 10, 12]) {
   let g; try { g = generate(load(f), { seed, mode }); } catch (e) { continue; }
   if (process.argv.includes('--snap')) snapToLattice(g.pieces);

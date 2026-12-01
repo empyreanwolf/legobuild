@@ -3063,3 +3063,14 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
     pieces: b.pieces, steps: b.steps.filter(s => s.pieces.length), palette: inv.palette, leftover,
   };
 }
+
+// Build one plan on its own, without the quality gate. Used by scripts/builder-report.js to see which builders pass the checker.
+export function rawBuild(parts, plan, { seed = 1, S = 2 } = {}) {
+  const inv = buildInventory(parts);
+  CSEED = seed >>> 0; ZSEED = plan === 'dino' ? 0 : (seed * 2654435761) >>> 0 || 1;
+  const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length));
+  b.S = S;
+  const ok = PLAN_FN[plan](b);
+  return { ok, pieces: b.pieces };
+}
+export const PLAN_NAMES = () => Object.keys(PLAN_FN);
