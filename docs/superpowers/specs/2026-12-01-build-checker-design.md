@@ -11,3 +11,5 @@
 **Design:** `src/validate.js` (`analyze`, `snapToLattice`, `cleanBuild`), `scripts/check-kinds.js` (per-kind report, `--strict` fails on any dirty build).
 
 **Finding (v1.14.0):** the grid builder (plane) passes 100%. The world-placed builders (robot/mech, car, spaceship, house, castle, boat, blaster, creatures) fail: most limb/neck pieces are spaced about 1.1-1.3 instead of exactly 1.2, tilted without a joint, or one layer is missing. Gating on the checker now would shrink models to about 10%, so it is measure-only for now; builders get rewritten one kind at a time until `check-kinds --strict` passes for that kind.
+
+**v1.15.0:** the checker is now the gate in `attempt()`. A world-placed build is accepted only if `analyze` finds no floating pieces and no overlaps; otherwise the next plan or the grid fallback is used (mech now falls back to biped/tank). Result: 0 dirty builds on every kind (`node scripts/check-kinds.js --strict`). Cost: all world-placed builders currently fail the gate, so models are simpler. As each builder is rewritten to pass, it comes back automatically. Order: robot/mech, boat, car, spaceship, then creatures.

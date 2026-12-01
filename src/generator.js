@@ -3,6 +3,7 @@
 // Every piece must touch the piece below it (sitting on studs) or above it
 // (hanging under it), so the model can actually be stacked together in step order.
 
+import { analyze as checkBuild } from './validate.js';
 import { buildInventory } from './parts.js';
 
 export function makeRng(seed) {
@@ -18,7 +19,7 @@ export function makeRng(seed) {
 // What the user can ask for, and which body plans make it.
 export const KINDS = {
   robot: { label: 'Robot', plans: ['biped', 'biped', 'tank'] },
-  mech: { label: 'Jointed mech', plans: ['posed'] },
+  mech: { label: 'Jointed mech', plans: ['posed'], fallback: ['biped', 'tank'] },
   monster: { label: 'Monster', plans: ['pmonster'], fallback: ['spider', 'blob', 'mbiped'] },
   animal: { label: 'Animal', plans: ['panimal'], fallback: ['beast', 'longneck'] },
   car: { label: 'Car', plans: ['bcar'], fallback: ['car'] },
@@ -3029,15 +3030,17 @@ export function generate(parts, { seed = 1, mode = 'surprise', size = 'auto' } =
           const b = new Builder(inv, makeRng(seed * 31 + S * 7 + plan.length + tryN * 977));
           b.S = S;
           let ok = PLAN_FN[plan](b);
-          // World-placed builds can leave floating bits when the set lacks the sizes a layout wants: trim them, and reject the build if too much had to go.
-          if (ok) { const n0 = b.pieces.length, lost = pruneIslands(b); if (globalThis.__prune) globalThis.__prune.push([plan, S, lost, n0]); if (lost > Math.max(3, n0 * 0.15)) ok = false; }
+          // Only builds that really come together are accepted: every piece attached by studs or a joint, nothing overlapping.
+          // Grid builders pass by construction; world-placed ones must pass the checker or the next plan / a grid fallback is used.
+          let dirty = false;
+          if (b.pieces.some(p => p.world)) { const r = checkBuild(b.pieces); dirty = !!(r.floating.length || r.overlaps.length); if (dirty) ok = false; }
           if (ok && !b.creature && !b.noFinish && plan !== 'posed' && plan !== 'bhouse') finish(b, S);
           if (ok && b.pieces.length >= (S === 0 ? 5 : 8)) { best = { b, plan, S }; break; }
-          if (!best || b.pieces.length > best.b.pieces.length) best = { b, plan, S, weak: true };
+          if (!best || (best.dirty && !dirty) || (best.dirty === dirty && b.pieces.length > best.b.pieces.length)) best = { b, plan, S, weak: true, dirty };
         }
         if (best && !best.weak) break;
       }
-      if (!champ || best.b.pieces.length > champ.b.pieces.length) champ = best;
+      if (!champ || (champ.dirty && !best.dirty) || (!!champ.dirty === !!best.dirty && best.b.pieces.length > champ.b.pieces.length)) champ = best;
       const want = [8, 18, 34, 56, 85, 115, 145][champ.S];
       if (!champ.weak && champ.b.pieces.length >= want) break;
     }
