@@ -1677,11 +1677,11 @@ function brickBoat(b, S) {
   const rowZ = (ids, col, x, z0, len, y) => strip(ids, col, 'z', z0, len, x, y, 3);
   const rowX = (ids, col, z, x0, len, y) => strip(ids, col, 'x', x0, len, z, y, 3);
   const mast = (ids, x, z, h, col = dark) => rod(ids, [x, deckY, z], [x, deckY + h, z], col);
-  const flag = (ids, x, y, z, col = acc) => { blk(ids, [col], 1, 2, 1, [x, y, z + 1.1]); cyl(ids, [dark], 1, 1, [x, y + 0.4, z]); };
+  const flag = (ids, x, y, z, col = acc, s = 0) => { blk(ids, [col], 1, 2, 1, [x, y, z + 0.5 + s]); cyl(ids, [dark], 1, 1, [x, y + 0.4, z + s]); };
   if (style === 'sail') {
     const mh = L * 0.72, mz = bowZ + L * 0.38, n = Math.max(3, Math.floor(mh / 1.2) - 1);
     run('Step the mast and boom', ids => {
-      mast(ids, 0, mz, mh); flag(ids, 0, deckY + mh + 0.4, mz);
+      mast(ids, 0, mz, mh); flag(ids, 0, deckY + mh + 0.2, mz);
       rod(ids, [0, deckY + 1.0, mz + 0.4], [0, deckY + 1.0, sternZ - 0.6], dark);
       if (rnd() < 0.7) { const cz = sternZ - 3; for (const x of [-1, 1]) if (inC(x, cz, hc - 1)) { blk(ids, [trim], 2, 2, 3, [x, deckY + 0.6, cz]); blk(ids, [trim], 2, 2, 3, [x, deckY + 1.8, cz]); } blk(ids, [hullC], 2, 2, 1, [0, deckY + 2.6, cz]); }
     });
@@ -1716,7 +1716,7 @@ function brickBoat(b, S) {
           rod(ids, [-wd / 2 - 0.5, y0 + 3.6 / tiers * 0.0 + 3.2, mz], [wd / 2 + 0.5, y0 + 3.2, mz], dark);
           for (let r = 0; r < 2; r++) rowX(ids, r ? white : t % 2 ? trim : white, mz - 0.5 - Math.sin(t) * 0.2, -wd / 2, wd, y0 + 0.6 + r * 1.2);
         }
-        cyl(ids, [dark], 2, 1, [0, deckY + h + 0.2, mz]); flag(ids, 0, deckY + h + 0.6, mz);
+        cyl(ids, [dark], 2, 1, [0, deckY + h + 0.2, mz]); flag(ids, 0, deckY + h + 0.6, mz, acc, 0.5);
       }
       rod(ids, [0, deckY + 0.8, bowZ + 1], [0, deckY + 2.6, bowZ - 3], dark);
     });
@@ -1777,7 +1777,7 @@ function brickBoat(b, S) {
       const mh = L * 0.5; mast(ids, 0, 0, mh); rod(ids, [-W / 2 - 1.5, deckY + mh - 1.4, 0], [W / 2 + 1.5, deckY + mh - 1.4, 0], dark);
       const wd = W + 2;
       for (let r = 0; r < Math.max(2, Math.floor((mh - 2.6) / 1.2)); r++) rowX(ids, r % 2 ? white : acc, -0.3, -wd / 2, wd, deckY + 0.7 + r * 1.2);
-      flag(ids, 0, deckY + mh + 0.4, 0);
+      flag(ids, 0, deckY + mh + 0.2, 0);
       for (const s of [-1, 1]) blk(ids, [deckC], 1, 2, 3, [s * 0.5, deckY + 0.6, 2.2]);
     });
   }
